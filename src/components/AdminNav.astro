@@ -6,6 +6,9 @@ const currentPath = Astro.url.pathname;
   <a href="/admin" class={`btn ${currentPath === '/admin' ? 'btn-primary' : 'btn-outline-light'}`}>
     <i class="bi bi-speedometer2 me-1"></i> Inicio
   </a>
+  <a href="/admin/insignias" class={`btn ${currentPath === '/admin/insignias' ? 'btn-primary' : 'btn-outline-light'}`}>
+  <i class="bi bi-award-fill me-1"></i> Insignias
+  </a>
   <a href="/admin/moderacion" class={`btn ${currentPath === '/admin/moderacion' ? 'btn-primary' : 'btn-outline-light'}`}>
     <i class="bi bi-shield-check me-1"></i> Moderación
   </a>
