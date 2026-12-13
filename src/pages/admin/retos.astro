@@ -1,0 +1,74 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import { queryDatabase } from '../../lib/db';
+
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+if (!session.is_admin) return Astro.redirect("/");
+
+const retos = await queryDatabase("SELECT * FROM challenges ORDER BY created_at DESC");
+const usuarios = await queryDatabase("SELECT username FROM users");
+---
+<Layout title="Gestión de Retos">
+  <div class="py-4">
+    <h1 class="h2 fw-bold mb-4 text-white">Gestión de Retos</h1>
+    <AdminNav />
+
+    <div class="row g-4 mt-2">
+      <!-- Formulario Crear Reto -->
+      <div class="col-12 col-lg-5">
+        <div class="card p-4 border-primary">
+          <h2 class="h4 text-white mb-3"><i class="bi bi-megaphone-fill text-primary me-2"></i>Publicar un Reto</h2>
+          <form action="/api/admin/action" method="POST">
+            <input type="hidden" name="action" value="create_challenge" />
+            <input type="hidden" name="redirect_to" value="/admin/retos" />
+            <div class="mb-3">
+              <label class="form-label text-muted small">Título del Reto</label>
+              <input type="text" name="challenge_title" class="form-control bg-dark text-white border-secondary" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Descripción</label>
+              <textarea name="challenge_desc" class="form-control bg-dark text-white border-secondary" rows="3" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Publicar Reto Activo</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Lista de Retos -->
+      <div class="col-12 col-lg-7">
+        <div class="card p-4">
+          <h2 class="h4 text-white mb-3"><i class="bi bi-list-task text-secondary me-2"></i>Historial de Retos</h2>
+          <div class="d-flex flex-column gap-3">
+            {retos.map(r => (
+              <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
+                <div class="d-flex justify-content-between mb-2">
+                  <h3 class="h6 text-white mb-0">{r.title}</h3>
+                  <span class={`badge ${r.status === 'active' ? 'bg-primary' : 'bg-success'}`}>{r.status}</span>
+                </div>
+                <p class="text-muted small mb-3">{r.description}</p>
+                
+                {r.status === 'active' ? (
+                  <form action="/api/admin/action" method="POST" class="d-flex gap-2">
+                    <input type="hidden" name="action" value="complete_challenge" />
+                    <input type="hidden" name="challenge_id" value={r.id} />
+                    <input type="hidden" name="redirect_to" value="/admin/retos" />
+                    <select name="winner_username" class="form-select bg-dark text-white border-secondary form-select-sm" required>
+                      <option value="">Seleccionar ganador...</option>
+                      {usuarios.map(u => <option value={u.username}>@{u.username}</option>)}
+                    </select>
+                    <button type="submit" class="btn btn-warning btn-sm text-nowrap"><i class="bi bi-trophy"></i> Declarar Ganador</button>
+                  </form>
+                ) : (
+                  <div class="text-success small fw-bold"><i class="bi bi-trophy-fill me-1"></i> Ganador: @{r.winner_username}</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

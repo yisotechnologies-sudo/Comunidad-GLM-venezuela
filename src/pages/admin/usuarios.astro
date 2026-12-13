@@ -1,0 +1,80 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import { queryDatabase } from '../../lib/db';
+
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+if (!session.is_admin) return Astro.redirect("/");
+
+// Buscador
+const url = new URL(Astro.request.url);
+const search = url.searchParams.get("q") || "";
+
+let usuarios = [];
+let badges = [];
+try {
+  if (search) {
+    usuarios = await queryDatabase("SELECT * FROM users WHERE username LIKE ?", [`%${search}%`]) || [];
+  } else {
+    usuarios = await queryDatabase("SELECT * FROM users ORDER BY created_at DESC") || [];
+  }
+  badges = await queryDatabase("SELECT * FROM badges") || [];
+} catch (e) { console.error(e); }
+---
+<Layout title="Gestión de Usuarios">
+  <div class="py-4">
+    <h1 class="h2 fw-bold mb-4 text-white">Usuarios de la Comunidad</h1>
+    <AdminNav />
+
+    <div class="card p-4 mt-2">
+      <!-- Buscador -->
+      <form method="GET" class="mb-4 d-flex gap-2">
+        <input type="text" name="q" value={search} class="form-control bg-dark text-white border-secondary" placeholder="Buscar usuario por nombre de GitHub...">
+        <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
+        {search && <a href="/admin/usuarios" class="btn btn-outline-secondary">Limpiar</a>}
+      </form>
+
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0">
+          <thead><tr><th>Usuario</th><th>Destacar (Top Builder)</th><th>Otorgar Insignia</th></tr></thead>
+          <tbody>
+            {usuarios.map(u => (
+              <tr>
+                <td>
+                  <div class="d-flex align-items-center gap-2">
+                    <img src={u.avatar_url} width="32" height="32" class="rounded-circle" />
+                    <a href={`https://github.com/${u.username}`} target="_blank" class="text-primary text-decoration-none">@{u.username}</a>
+                    {u.is_admin === 1 && <span class="badge bg-warning text-dark">Admin</span>}
+                  </div>
+                </td>
+                <td>
+                  <form action="/api/admin/action" method="POST" class="d-inline">
+                    <input type="hidden" name="user_id" value={u.id} />
+                    <input type="hidden" name="current_status" value={u.is_featured_builder ? 1 : 0} />
+                    <input type="hidden" name="redirect_to" value="/admin/usuarios" />
+                    <button type="submit" name="action" value="feature_builder" class={`btn btn-sm ${u.is_featured_builder ? 'btn-warning' : 'btn-outline-warning'}`}>
+                      <i class={`bi ${u.is_featured_builder ? 'bi-star-fill' : 'bi-star'}`}></i>
+                    </button>
+                  </form>
+                </td>
+                <td>
+                  <form action="/api/admin/action" method="POST" class="d-flex gap-2">
+                    <input type="hidden" name="user_id" value={u.id} />
+                    <input type="hidden" name="redirect_to" value="/admin/usuarios" />
+                    <select name="badge_id" class="form-select bg-dark text-white border-secondary form-select-sm" required>
+                      <option value="">Elegir insignia...</option>
+                      {badges.map(b => <option value={b.id}>{b.name}</option>)}
+                    </select>
+                    <button type="submit" name="action" value="give_badge" class="btn btn-sm btn-info text-nowrap"><i class="bi bi-award"></i> Dar</button>
+                  </form>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</Layout>

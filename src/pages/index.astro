@@ -1,0 +1,46 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+if (!session.is_admin) return Astro.redirect("/");
+---
+<Layout title="Admin Dashboard">
+  <div class="py-4">
+    <h1 class="display-6 fw-bold mb-4 text-warning"><i class="bi bi-shield-lock-fill me-2"></i>Centro de Control</h1>
+    <AdminNav />
+    
+    <div class="row g-4 mt-2">
+      <div class="col-md-6 col-lg-3">
+        <a href="/admin/moderacion" class="card p-4 text-decoration-none text-center h-100 hover-lift border-success">
+          <i class="bi bi-shield-check display-5 text-success mb-3"></i>
+          <h2 class="h5 text-white">Moderación</h2>
+          <p class="text-muted small mb-0">Aprueba, rechaza o elimina proyectos.</p>
+        </a>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <a href="/admin/retos" class="card p-4 text-decoration-none text-center h-100 hover-lift border-primary">
+          <i class="bi bi-flag-fill display-5 text-primary mb-3"></i>
+          <h2 class="h5 text-white">Retos</h2>
+          <p class="text-muted small mb-0">Crea desafíos, revisa votos y declara ganadores.</p>
+        </a>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <a href="/admin/usuarios" class="card p-4 text-decoration-none text-center h-100 hover-lift border-warning">
+          <i class="bi bi-people-fill display-5 text-warning mb-3"></i>
+          <h2 class="h5 text-white">Usuarios</h2>
+          <p class="text-muted small mb-0">Busca usuarios, otorga insignias y destaca builders.</p>
+        </a>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <a href="/admin/insignias" class="card p-4 text-decoration-none text-center h-100 hover-lift border-info">
+          <i class="bi bi-award-fill display-5 text-info mb-3"></i>
+          <h2 class="h5 text-white">Insignias</h2>
+          <p class="text-muted small mb-0">Crea nuevas medallas para la comunidad.</p>
+        </a>
+      </div>
+    </div>
+  </div>
+</Layout>

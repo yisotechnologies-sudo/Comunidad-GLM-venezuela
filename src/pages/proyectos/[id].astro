@@ -1,0 +1,88 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { queryDatabase } from '../../lib/db';
+
+const { id } = Astro.params;
+const result = await queryDatabase("SELECT * FROM projects WHERE id = ?", [id]);
+const proyecto = result[0];
+
+if (!proyecto) return Astro.redirect("/proyectos");
+
+// Verificar sesión
+const cookie = Astro.cookies.get("session");
+const session = cookie ? cookie.json() : null;
+
+// Verificar si el usuario actual ya votó por este proyecto
+let yaVoto = false;
+if (session) {
+  const voteCheck = await queryDatabase(
+    "SELECT * FROM project_votes WHERE project_id = ? AND user_id = ?",
+    [id, session.id]
+  );
+  yaVoto = voteCheck.length > 0;
+}
+
+const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
+  year: "numeric", month: "long", day: "numeric"
+});
+---
+<Layout title={proyecto.title}>
+  <div class="py-4">
+    <a href="/proyectos" class="text-decoration-none text-muted mb-4 d-inline-block">
+      <i class="bi bi-arrow-left me-1"></i> Volver a la galería
+    </a>
+
+    <div class="card p-4 p-md-5 mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+        <div class="d-flex align-items-center gap-3">
+          <span class="badge bg-primary bg-opacity-25 text-primary border border-primary rounded-pill px-3 py-1">
+            {proyecto.glm_model}
+          </span>
+          {proyecto.glm_md_verified ? (
+            <span class="badge bg-success bg-opacity-25 text-success border border-success rounded-pill px-3 py-1">
+              <i class="bi bi-patch-check-fill me-1"></i> GLM.md Verificado
+            </span>
+          ) : (
+            <span class="badge bg-warning bg-opacity-25 text-warning border border-warning rounded-pill px-3 py-1">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i> Pendiente
+            </span>
+          )}
+        </div>
+
+        <!-- BOTÓN DE VOTAR -->
+        {session ? (
+          <form action="/api/projects/vote" method="POST">
+            <input type="hidden" name="project_id" value={proyecto.id} />
+            <button type="submit" class={`btn ${yaVoto ? 'btn-warning' : 'btn-outline-warning'} fw-bold`}>
+              <i class={`bi ${yaVoto ? 'bi-star-fill' : 'bi-star'} me-1`}></i> 
+              {proyecto.stars || 0} {proyecto.stars === 1 ? 'Estrella' : 'Estrellas'}
+            </button>
+          </form>
+        ) : (
+          <a href="/api/auth/github" class="btn btn-outline-warning fw-bold">
+            <i class="bi bi-star me-1"></i> {proyecto.stars || 0} Estrellas (Inicia sesión para votar)
+          </a>
+        )}
+      </div>
+      
+      <h1 class="display-5 fw-bold text-white mb-3">{proyecto.title}</h1>
+      <p class="lead text-muted mb-4">{proyecto.description}</p>
+      
+      <div class="d-flex align-items-center gap-4 text-muted small">
+        <span><i class="bi bi-calendar3 me-1"></i> {fecha}</span>
+        <a href={proyecto.repo_url} target="_blank" class="text-decoration-none text-primary fw-bold">
+          <i class="bi bi-github me-1"></i> Ver Repositorio
+        </a>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col-12 col-lg-8">
+        <div class="card p-4">
+          <h3 class="h5 text-white mb-3"><i class="bi bi-file-earmark-code me-2 text-primary"></i>Archivo GLM.md</h3>
+          <pre class="text-light p-3 rounded" style="background: #0d1117; border: 1px solid #30363d; white-space: pre-wrap; font-family: monospace;">{proyecto.glm_md_content || "No se encontró contenido."}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

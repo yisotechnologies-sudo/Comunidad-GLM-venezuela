@@ -1,0 +1,95 @@
+---
+import 'bootstrap/dist/css/bootstrap.min.css';
+import 'bootstrap-icons/font/bootstrap-icons.css';
+import '../styles/globals.css';
+
+const { title = "Comunidad GLM Venezuela" } = Astro.props;
+
+// Leemos la cookie de sesión para saber si el usuario está logueado
+let session = null;
+try {
+  const cookie = Astro.cookies.get("session");
+  if (cookie) session = cookie.json();
+} catch (e) {
+  // Si hay un error leyendo la cookie, lo ignoramos y tratamos como no logueado
+}
+---
+<!doctype html>
+<html lang="es" data-bs-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{title}</title>
+  </head>
+  <body class="d-flex flex-column min-vh-100">
+    
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg sticky-top navbar-dark border-bottom" style="background-color: rgba(11, 15, 20, 0.88); backdrop-filter: blur(10px);">
+      <div class="container">
+        <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-white" href="/">
+          <span class="badge bg-primary rounded p-2"><i class="bi bi-cpu"></i></span>
+          Comunidad<span class="text-primary">GLM</span>
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+            <li class="nav-item"><a class="nav-link" href="/">Inicio</a></li>
+            <li class="nav-item"><a class="nav-link" href="/proyectos">Proyectos</a></li>
+          </ul>
+          
+          <!-- SECCIÓN DE SESIÓN ACTUALIZADA -->
+          <div class="d-flex align-items-center gap-2">
+            {session ? (
+              <div class="dropdown">
+                <button class="btn btn-outline-light btn-sm dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  <i class="bi bi-person-circle fs-5"></i>
+                  <span class="d-none d-sm-inline">{session.username}</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end dropdown-menu-dark shadow">
+                  <li>
+                    <a class="dropdown-item" href="/dashboard">
+                      <i class="bi bi-speedometer2 me-2"></i>Dashboard
+                    </a>
+                  </li>
+                  <li><hr class="dropdown-divider" /></li>
+                  <li>
+                    <a class="dropdown-item text-danger" href="/api/auth/logout">
+                      <i class="bi bi-box-arrow-right me-2"></i>Cerrar sesión
+                    </a>
+                  </li>
+                </ul>
+              </div>
+            ) : (
+              <a href="/api/auth/github" class="btn btn-primary btn-sm">
+                <i class="bi bi-github me-2"></i>Iniciar sesión
+              </a>
+            )}
+          </div>
+          <!-- FIN SECCIÓN DE SESIÓN -->
+
+        </div>
+      </div>
+    </nav>
+
+    <!-- Contenido de la página -->
+    <main class="flex-grow-1 py-4">
+      <div class="container">
+        <slot />
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-top py-4 mt-auto text-center text-muted small">
+      <div class="container">
+        <i class="bi bi-cpu me-1"></i> Comunidad GLM Venezuela — hecho por devs venezolanos.
+      </div>
+    </footer>
+
+    <!-- Bootstrap JS (para el menú móvil y el dropdown) -->
+    <script>
+      import 'bootstrap/dist/js/bootstrap.bundle.min.js';
+    </script>
+  </body>
+</html>

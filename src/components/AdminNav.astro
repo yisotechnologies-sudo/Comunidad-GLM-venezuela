@@ -1,0 +1,18 @@
+---
+// src/components/AdminNav.astro
+const currentPath = Astro.url.pathname;
+---
+<div class="d-flex gap-2 mb-4 border-bottom border-secondary border-opacity-25 pb-3 flex-wrap">
+  <a href="/admin" class={`btn ${currentPath === '/admin' ? 'btn-primary' : 'btn-outline-light'}`}>
+    <i class="bi bi-speedometer2 me-1"></i> Inicio
+  </a>
+  <a href="/admin/moderacion" class={`btn ${currentPath === '/admin/moderacion' ? 'btn-primary' : 'btn-outline-light'}`}>
+    <i class="bi bi-shield-check me-1"></i> Moderación
+  </a>
+  <a href="/admin/retos" class={`btn ${currentPath === '/admin/retos' ? 'btn-primary' : 'btn-outline-light'}`}>
+    <i class="bi bi-flag-fill me-1"></i> Retos
+  </a>
+  <a href="/admin/usuarios" class={`btn ${currentPath === '/admin/usuarios' ? 'btn-primary' : 'btn-outline-light'}`}>
+    <i class="bi bi-people-fill me-1"></i> Usuarios
+  </a>
+</div>

@@ -1,0 +1,105 @@
+:root {
+  --glm-bg: #0b0f14;
+  --glm-surface: #10161f;
+  --glm-border: #1c2733;
+  --glm-primary: #2563eb;
+  --glm-text: #e6edf3;
+  --glm-muted: #8b99a8;
+}
+
+body {
+  background-color: var(--glm-bg);
+  color: var(--glm-text);
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.card {
+  background-color: var(--glm-surface);
+  border: 1px solid var(--glm-border);
+  border-radius: 16px;
+}
+
+.text-muted { color: var(--glm-muted) !important; }
+.text-primary { color: var(--glm-primary) !important; }
+
+/* =========================================
+   FONDO ANIMADO Y EFECTOS PREMIUM
+   ========================================= */
+
+body {
+  background-color: #0b0f14;
+  /* Cuadrícula tecnológica */
+  background-image: 
+    linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: center center;
+  position: relative;
+  overflow-x: hidden;
+}
+
+/* Orbes de luz flotantes en el fondo */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(100px);
+  z-index: -1;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Orbe Azul (Arriba a la izquierda) */
+body::before {
+  width: 400px;
+  height: 400px;
+  background: #2563eb;
+  top: -100px;
+  left: -100px;
+  animation: floatOrb 12s infinite alternate ease-in-out;
+}
+
+/* Orbe Morado (Abajo a la derecha) */
+body::after {
+  width: 500px;
+  height: 500px;
+  background: #7c3aed;
+  bottom: -150px;
+  right: -100px;
+  animation: floatOrb 15s infinite alternate-reverse ease-in-out;
+}
+
+@keyframes floatOrb {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(50px, 50px) scale(1.2); }
+}
+
+/* Efecto Cristal (Glassmorphism) para las tarjetas */
+.card {
+  background: rgba(16, 22, 31, 0.7) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 30px -10px rgba(37, 99, 235, 0.3);
+  border-color: rgba(37, 99, 235, 0.4) !important;
+}
+
+/* Animación de pulso para el botón principal */
+.btn-primary {
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  border: none;
+  box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+  transition: all 0.3s ease;
+}
+
+.btn-primary:hover {
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
+  transform: translateY(-2px);
+}

@@ -1,0 +1,79 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { queryDatabase } from '../lib/db';
+
+// Verificar si hay sesión
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+
+// Traer los proyectos de este usuario desde D1
+const proyectos = await queryDatabase(
+  "SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC", 
+  [session.id]
+);
+---
+<Layout title="Mi Dashboard">
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="h3 fw-bold mb-0">Mi Dashboard</h1>
+    <span class="badge bg-primary">Bienvenido, {session.username}</span>
+  </div>
+
+  <div class="row g-4">
+    <!-- Formulario para publicar un proyecto -->
+    <div class="col-12 col-lg-5">
+      <div class="card p-4">
+        <h2 class="h5 text-white mb-3"><i class="bi bi-cloud-arrow-up me-2"></i>Publicar Proyecto</h2>
+        <form action="/api/projects" method="POST">
+          <div class="mb-3">
+            <label class="form-label">Título del proyecto</label>
+            <input type="text" name="title" class="form-control" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Descripción corta</label>
+            <textarea name="description" class="form-control" rows="3" required></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">URL del Repositorio (GitHub)</label>
+            <input type="url" name="repo_url" class="form-control" placeholder="https://github.com/tu-usuario/repo" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Modelo GLM utilizado</label>
+            <select name="glm_model" class="form-select" required>
+              <option value="GLM-4.7-Flash">GLM-4.7-Flash</option>
+              <option value="GLM-5.2">GLM-5.2</option>
+              <option value="GLM-4.6">GLM-4.6</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary w-100">Enviar a revisión</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Lista de proyectos -->
+    <div class="col-12 col-lg-7">
+      <div class="card p-4">
+        <h2 class="h5 text-white mb-3"><i class="bi bi-folder me-2"></i>Mis Proyectos</h2>
+        {proyectos.length === 0 ? (
+          <p class="text-muted">Aún no has publicado ningún proyecto.</p>
+        ) : (
+          <div class="d-flex flex-column gap-3">
+            {proyectos.map((p) => (
+              <div class="border border-secondary border-opacity-25 rounded p-3">
+                <div class="d-flex justify-content-between">
+                  <h3 class="h6 text-white mb-1">{p.title}</h3>
+                  <span class={`badge ${p.status === 'pending' ? 'bg-warning text-dark' : 'bg-success'}`}>{p.status}</span>
+                </div>
+                <p class="small text-muted mb-2">{p.description}</p>
+                <div class="d-flex align-items-center gap-2 text-muted small">
+                  <i class="bi bi-cpu"></i> {p.glm_model}
+                  {p.glm_md_verified ? <span class="text-success ms-2"><i class="bi bi-check-circle-fill"></i> GLM.md Verificado</span> : <span class="text-danger ms-2"><i class="bi bi-x-circle"></i> Sin verificar</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+</Layout>

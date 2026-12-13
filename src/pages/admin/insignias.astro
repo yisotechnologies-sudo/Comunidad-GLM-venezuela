@@ -1,0 +1,53 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import AdminNav from '../../components/AdminNav.astro';
+import { queryDatabase } from '../../lib/db';
+
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+if (!session.is_admin) return Astro.redirect("/");
+
+let badges = [];
+try { badges = await queryDatabase("SELECT * FROM badges ORDER BY id DESC") || []; } catch(e){}
+---
+<Layout title="Insignias">
+  <div class="py-4">
+    <h1 class="h2 fw-bold mb-4 text-white">Insignias de la Comunidad</h1>
+    <AdminNav />
+
+    <div class="row g-4 mt-2">
+      <div class="col-12 col-lg-5">
+        <div class="card p-4 border-info">
+          <h2 class="h5 text-white mb-3">Crear Nueva Insignia</h2>
+          <form action="/api/admin/action" method="POST">
+            <input type="hidden" name="action" value="create_badge" />
+            <input type="hidden" name="redirect_to" value="/admin/insignias" />
+            <div class="mb-3">
+              <label class="form-label text-muted small">Nombre (Ej: Experto en Python)</label>
+              <input type="text" name="badge_name" class="form-control bg-dark text-white border-secondary" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Icono de Bootstrap Icons (Ej: bi-code-slash)</label>
+              <input type="text" name="badge_icon" class="form-control bg-dark text-white border-secondary" value="bi-award" required>
+            </div>
+            <button type="submit" class="btn btn-info w-100 text-white">Crear Insignia</button>
+          </form>
+        </div>
+      </div>
+      <div class="col-12 col-lg-7">
+        <div class="card p-4">
+          <h2 class="h5 text-white mb-3">Insignias Disponibles</h2>
+          <div class="d-flex flex-wrap gap-3">
+            {badges.map(b => (
+              <div class="border border-secondary rounded p-3 d-flex align-items-center gap-2 bg-dark">
+                <i class={`bi ${b.icon} text-warning fs-4`}></i>
+                <span class="text-white fw-bold">{b.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>
