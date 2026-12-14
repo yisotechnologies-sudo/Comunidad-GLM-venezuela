@@ -2,78 +2,165 @@
 import Layout from '../layouts/Layout.astro';
 import { queryDatabase } from '../lib/db';
 
-// Verificar si hay sesión
 const cookie = Astro.cookies.get("session");
 if (!cookie) return Astro.redirect("/");
 const session = cookie.json();
 
-// Traer los proyectos de este usuario desde D1
+// Datos del usuario (para avatar y fecha de registro)
+const userRows = await queryDatabase("SELECT * FROM users WHERE id = ?", [session.id]);
+const user = userRows[0] || { username: session.username, avatar_url: null, created_at: new Date().toISOString() };
+
+// Proyectos del usuario (todos, con su estado)
 const proyectos = await queryDatabase(
   "SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC", 
   [session.id]
-);
+) || [];
+
+// Insignias del usuario
+const insignias = await queryDatabase(
+  `SELECT b.* FROM badges b 
+   JOIN user_badges ub ON b.id = ub.badge_id 
+   WHERE ub.user_id = ?`,
+  [session.id]
+) || [];
+
+// Estadísticas rápidas
+const totalAprobados = proyectos.filter(p => p.status === 'approved').length;
+const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
 ---
 <Layout title="Mi Dashboard">
-  <div class="d-flex justify-content-between align-items-center mb-4">
-    <h1 class="h3 fw-bold mb-0">Mi Dashboard</h1>
-    <span class="badge bg-primary">Bienvenido, {session.username}</span>
-  </div>
-
-  <div class="row g-4">
-    <!-- Formulario para publicar un proyecto -->
-    <div class="col-12 col-lg-5">
-      <div class="card p-4">
-        <h2 class="h5 text-white mb-3"><i class="bi bi-cloud-arrow-up me-2"></i>Publicar Proyecto</h2>
-        <form action="/api/projects" method="POST">
-          <div class="mb-3">
-            <label class="form-label">Título del proyecto</label>
-            <input type="text" name="title" class="form-control" required />
+  <div class="py-3">
+    
+    <!-- CABECERA DE PERFIL (pública + controles) -->
+    <div class="card p-4 mb-4 border-primary">
+      <div class="d-flex flex-column flex-md-row align-items-center gap-4">
+        <img 
+          src={user.avatar_url || `https://github.com/${user.username}.png`} 
+          alt={user.username} 
+          class="rounded-circle border border-3 border-primary" 
+          style="width: 100px; height: 100px; object-fit: cover;" 
+        />
+        <div class="text-center text-md-start flex-grow-1">
+          <h1 class="h2 fw-bold text-white mb-1">@{user.username}</h1>
+          <p class="text-muted small mb-2">
+            <i class="bi bi-calendar3 me-1"></i> Miembro desde {new Date(user.created_at || Date.now()).toLocaleDateString("es-VE")}
+          </p>
+          <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-md-start">
+            <a href={`/u/${user.username}`} class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-eye me-1"></i> Ver mi perfil público
+            </a>
+            <a href={`https://github.com/${user.username}`} target="_blank" class="btn btn-outline-light btn-sm">
+              <i class="bi bi-github me-1"></i> GitHub
+            </a>
           </div>
-          <div class="mb-3">
-            <label class="form-label">Descripción corta</label>
-            <textarea name="description" class="form-control" rows="3" required></textarea>
+        </div>
+        <div class="d-flex gap-4 text-center">
+          <div>
+            <h3 class="text-warning fw-bold mb-0"><i class="bi bi-star-fill"></i> {totalEstrellas}</h3>
+            <span class="text-muted small">Estrellas</span>
           </div>
-          <div class="mb-3">
-            <label class="form-label">URL del Repositorio (GitHub)</label>
-            <input type="url" name="repo_url" class="form-control" placeholder="https://github.com/tu-usuario/repo" required />
+          <div>
+            <h3 class="text-info fw-bold mb-0"><i class="bi bi-box-seam"></i> {totalAprobados}</h3>
+            <span class="text-muted small">Aprobados</span>
           </div>
-          <div class="mb-3">
-            <label class="form-label">Modelo GLM utilizado</label>
-            <select name="glm_model" class="form-select" required>
-              <option value="GLM-4.7-Flash">GLM-4.7-Flash</option>
-              <option value="GLM-5.2">GLM-5.2</option>
-              <option value="GLM-4.6">GLM-4.6</option>
-            </select>
-          </div>
-          <button type="submit" class="btn btn-primary w-100">Enviar a revisión</button>
-        </form>
+        </div>
       </div>
     </div>
 
-    <!-- Lista de proyectos -->
-    <div class="col-12 col-lg-7">
-      <div class="card p-4">
-        <h2 class="h5 text-white mb-3"><i class="bi bi-folder me-2"></i>Mis Proyectos</h2>
-        {proyectos.length === 0 ? (
-          <p class="text-muted">Aún no has publicado ningún proyecto.</p>
-        ) : (
-          <div class="d-flex flex-column gap-3">
-            {proyectos.map((p) => (
-              <div class="border border-secondary border-opacity-25 rounded p-3">
-                <div class="d-flex justify-content-between">
-                  <h3 class="h6 text-white mb-1">{p.title}</h3>
-                  <span class={`badge ${p.status === 'pending' ? 'bg-warning text-dark' : 'bg-success'}`}>{p.status}</span>
-                </div>
-                <p class="small text-muted mb-2">{p.description}</p>
-                <div class="d-flex align-items-center gap-2 text-muted small">
-                  <i class="bi bi-cpu"></i> {p.glm_model}
-                  {p.glm_md_verified ? <span class="text-success ms-2"><i class="bi bi-check-circle-fill"></i> GLM.md Verificado</span> : <span class="text-danger ms-2"><i class="bi bi-x-circle"></i> Sin verificar</span>}
-                </div>
+    <!-- INSIGNIAS -->
+    <div class="card p-4 mb-4">
+      <h2 class="h5 text-white mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Mis Insignias ({insignias.length})</h2>
+      {insignias.length === 0 ? (
+        <p class="text-muted small mb-0">Aún no tienes insignias. ¡Sigue publicando proyectos y participando en retos para ganarlas!</p>
+      ) : (
+        <div class="d-flex flex-wrap gap-3">
+          {insignias.map(b => (
+            <div class="d-flex align-items-center gap-2 px-3 py-2 bg-dark border border-secondary rounded-pill" title={b.description}>
+              <i class={`bi ${b.icon} text-${b.color || 'primary'} badge-anim-${b.animation || 'none'} fs-4`}></i>
+              <div>
+                <div class={`text-${b.color || 'primary'} fw-bold small`}>{b.name}</div>
+                {b.description && <div class="text-muted" style="font-size: 0.7rem;">{b.description}</div>}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+
+    <div class="row g-4">
+      <!-- Formulario de publicación -->
+      <div class="col-12 col-lg-5">
+        <div class="card p-4">
+          <h2 class="h5 text-white mb-3"><i class="bi bi-cloud-arrow-up me-2"></i>Publicar Proyecto</h2>
+          <form action="/api/projects" method="POST">
+            <div class="mb-3">
+              <label class="form-label text-muted small">Título del proyecto</label>
+              <input type="text" name="title" class="form-control bg-dark text-white border-secondary" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Descripción corta</label>
+              <textarea name="description" class="form-control bg-dark text-white border-secondary" rows="3" required></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">URL del Repositorio (GitHub)</label>
+              <input type="url" name="repo_url" class="form-control bg-dark text-white border-secondary" placeholder="https://github.com/tu-usuario/repo" required />
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Modelo GLM utilizado</label>
+              <select name="glm_model" class="form-select bg-dark text-white border-secondary" required>
+                <option value="GLM-4.7-Flash">GLM-4.7-Flash</option>
+                <option value="GLM-5.2">GLM-5.2</option>
+                <option value="GLM-4.6">GLM-4.6</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Enviar a revisión</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Lista de proyectos -->
+      <div class="col-12 col-lg-7">
+        <div class="card p-4 h-100">
+          <h2 class="h5 text-white mb-3"><i class="bi bi-folder me-2"></i>Mis Proyectos ({proyectos.length})</h2>
+          {proyectos.length === 0 ? (
+            <p class="text-muted small mb-0">Aún no has publicado ningún proyecto.</p>
+          ) : (
+            <div class="d-flex flex-column gap-3">
+              {proyectos.map((p) => (
+                <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
+                  <div class="d-flex justify-content-between align-items-start">
+                    <h3 class="h6 text-white mb-1">{p.title}</h3>
+                    <span class={`badge ${p.status === 'pending' ? 'bg-warning text-dark' : p.status === 'approved' ? 'bg-success' : 'bg-danger'}`}>
+                      {p.status}
+                    </span>
+                  </div>
+                  <p class="small text-muted mb-2">{p.description}</p>
+                  <div class="d-flex align-items-center gap-3 text-muted small flex-wrap">
+                    <span><i class="bi bi-cpu me-1"></i> {p.glm_model}</span>
+                    <span class="text-warning"><i class="bi bi-star-fill me-1"></i> {p.stars || 0}</span>
+                    {p.glm_md_verified ? (
+                      <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i> GLM.md Verificado</span>
+                    ) : (
+                      <span class="text-danger"><i class="bi bi-x-circle me-1"></i> GLM.md Sin verificar</span>
+                    )}
+                    {p.status === 'approved' && (
+                      <a href={`/proyectos/${p.id}`} class="text-primary text-decoration-none ms-auto">
+                        Ver público <i class="bi bi-arrow-right"></i>
+                      </a>
+                    )}
+                  </div>
+                  {p.rejection_reason && (
+                    <div class="mt-2 alert alert-danger bg-danger bg-opacity-10 border-danger text-danger py-1 px-2 small mb-0">
+                      <i class="bi bi-info-circle me-1"></i> Motivo del rechazo: {p.rejection_reason}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
+
   </div>
 </Layout>

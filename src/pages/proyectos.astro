@@ -2,35 +2,32 @@
 import Layout from '../layouts/Layout.astro';
 import { queryDatabase } from '../lib/db';
 
-// Obtener parámetros de la URL (búsqueda y filtros)
 const url = new URL(Astro.request.url);
 const q = url.searchParams.get("q") || "";
 const modelo = url.searchParams.get("modelo") || "";
 const sort = url.searchParams.get("sort") || "recent";
 
-// Construir la consulta SQL dinámicamente
-let sql = "SELECT * FROM projects WHERE status = 'approved'";
+let sql = "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.status = 'approved'";
 let params = [];
 
 if (q) {
-  sql += " AND (title LIKE ? OR description LIKE ?)";
+  sql += " AND (p.title LIKE ? OR p.description LIKE ?)";
   params.push(`%${q}%`, `%${q}%`);
 }
 if (modelo) {
-  sql += " AND glm_model = ?";
+  sql += " AND p.glm_model = ?";
   params.push(modelo);
 }
 
 if (sort === "stars") {
-  sql += " ORDER BY stars DESC";
+  sql += " ORDER BY p.stars DESC";
 } else {
-  sql += " ORDER BY created_at DESC";
+  sql += " ORDER BY p.created_at DESC";
 }
 
-const proyectos = await queryDatabase(sql, params);
+const proyectos = await queryDatabase(sql, params) || [];
 
-// Obtener los modelos únicos para el filtro
-const modelosResult = await queryDatabase("SELECT DISTINCT glm_model FROM projects WHERE status = 'approved'");
+const modelosResult = await queryDatabase("SELECT DISTINCT glm_model FROM projects WHERE status = 'approved'") || [];
 const modelos = modelosResult.map(m => m.glm_model);
 ---
 <Layout title="Galería de Proyectos">
@@ -91,11 +88,15 @@ const modelos = modelosResult.map(m => m.glm_model);
               <p class="text-muted small flex-grow-1">{p.description}</p>
               
               <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
-                {p.glm_md_verified ? (
-                  <span class="text-success small"><i class="bi bi-patch-check-fill"></i> Verificado</span>
-                ) : (
-                  <span class="text-warning small"><i class="bi bi-exclamation-triangle"></i> Pendiente</span>
-                )}
+                <!-- AUTOR CLICKEABLE -->
+                <a href={`/u/${p.author_username}`} class="text-decoration-none text-muted small d-flex align-items-center gap-2">
+                  <img 
+                    src={p.author_avatar || `https://github.com/${p.author_username}.png`} 
+                    class="rounded-circle" 
+                    style="width: 24px; height: 24px;" 
+                  />
+                  @{p.author_username}
+                </a>
                 <a href={`/proyectos/${p.id}`} class="btn btn-outline-light btn-sm">
                   Ver <i class="bi bi-arrow-right ms-1"></i>
                 </a>

@@ -1,46 +1,144 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import AdminNav from '../../components/AdminNav.astro';
+import { queryDatabase } from '../lib/db';
 
 const cookie = Astro.cookies.get("session");
-if (!cookie) return Astro.redirect("/");
-const session = cookie.json();
-if (!session.is_admin) return Astro.redirect("/");
+const session = cookie ? cookie.json() : null;
+
+// Feed central CON JOIN para traer el autor
+const proyectosRecientes = await queryDatabase(
+  "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.status = 'approved' ORDER BY p.created_at DESC LIMIT 5"
+) || [];
+
+const retosActivos = await queryDatabase(
+  "SELECT * FROM challenges WHERE status = 'active' ORDER BY created_at DESC LIMIT 2"
+) || [];
+
+const buildersDestacados = await queryDatabase(
+  "SELECT * FROM users WHERE is_featured_builder = 1 LIMIT 4"
+) || [];
+
+const stats = await queryDatabase(
+  "SELECT (SELECT COUNT(*) FROM projects) as p_count, (SELECT COUNT(*) FROM users) as u_count"
+);
+const totalProyectos = stats[0]?.p_count || 0;
+const totalUsuarios = stats[0]?.u_count || 0;
 ---
-<Layout title="Admin Dashboard">
-  <div class="py-4">
-    <h1 class="display-6 fw-bold mb-4 text-warning"><i class="bi bi-shield-lock-fill me-2"></i>Centro de Control</h1>
-    <AdminNav />
+<Layout title="Inicio | Comunidad GLM">
+  <div class="row g-4 py-3">
     
-    <div class="row g-4 mt-2">
-      <div class="col-md-6 col-lg-3">
-        <a href="/admin/moderacion" class="card p-4 text-decoration-none text-center h-100 hover-lift border-success">
-          <i class="bi bi-shield-check display-5 text-success mb-3"></i>
-          <h2 class="h5 text-white">Moderación</h2>
-          <p class="text-muted small mb-0">Aprueba, rechaza o elimina proyectos.</p>
-        </a>
-      </div>
-      <div class="col-md-6 col-lg-3">
-        <a href="/admin/retos" class="card p-4 text-decoration-none text-center h-100 hover-lift border-primary">
-          <i class="bi bi-flag-fill display-5 text-primary mb-3"></i>
-          <h2 class="h5 text-white">Retos</h2>
-          <p class="text-muted small mb-0">Crea desafíos, revisa votos y declara ganadores.</p>
-        </a>
-      </div>
-      <div class="col-md-6 col-lg-3">
-        <a href="/admin/usuarios" class="card p-4 text-decoration-none text-center h-100 hover-lift border-warning">
-          <i class="bi bi-people-fill display-5 text-warning mb-3"></i>
-          <h2 class="h5 text-white">Usuarios</h2>
-          <p class="text-muted small mb-0">Busca usuarios, otorga insignias y destaca builders.</p>
-        </a>
-      </div>
-      <div class="col-md-6 col-lg-3">
-        <a href="/admin/insignias" class="card p-4 text-decoration-none text-center h-100 hover-lift border-info">
-          <i class="bi bi-award-fill display-5 text-info mb-3"></i>
-          <h2 class="h5 text-white">Insignias</h2>
-          <p class="text-muted small mb-0">Crea nuevas medallas para la comunidad.</p>
-        </a>
+    <!-- SIDEBAR IZQUIERDO -->
+    <div class="col-12 col-lg-3">
+      <div class="sticky-top" style="top: 80px;">
+        {session ? (
+          <div class="card p-4 text-center mb-4">
+            <img src={`https://github.com/${session.username}.png`} class="rounded-circle mx-auto mb-3 border border-2 border-primary" style="width: 80px;" alt={session.username} />
+            <h5 class="text-white mb-1">@{session.username}</h5>
+            <span class="badge bg-primary bg-opacity-25 text-primary mb-3">Builder Activo</span>
+            <a href={`/u/${session.username}`} class="btn btn-outline-primary btn-sm w-100 mb-2"><i class="bi bi-person me-2"></i>Mi Perfil Público</a>
+            <a href="/dashboard" class="btn btn-outline-light btn-sm w-100"><i class="bi bi-speedometer2 me-2"></i>Mi Dashboard</a>
+          </div>
+        ) : (
+          <div class="card p-4 text-center mb-4">
+            <h5 class="text-white mb-3">Únete a la comunidad</h5>
+            <p class="text-muted small">Demuestra tu talento con GLM y conecta con otros developers venezolanos.</p>
+            <a href="/api/auth/github" class="btn btn-primary w-100"><i class="bi bi-github me-2"></i>Iniciar Sesión</a>
+          </div>
+        )}
+        
+        <div class="card p-2">
+          <ul class="nav flex-column">
+            <li class="nav-item"><a href="/" class="nav-link text-white active"><i class="bi bi-house-door me-2 text-primary"></i>Inicio</a></li>
+            <li class="nav-item"><a href="/proyectos" class="nav-link text-muted"><i class="bi bi-compass me-2"></i>Explorar</a></li>
+          </ul>
+        </div>
       </div>
     </div>
+
+    <!-- FEED CENTRAL -->
+    <div class="col-12 col-lg-6">
+      
+      <!-- Retos Activos -->
+      {retosActivos.map(r => (
+        <div class="card p-4 mb-4 border-start border-4 border-primary">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <h4 class="h5 text-white mb-0"><i class="bi bi-megaphone-fill text-primary me-2"></i>{r.title}</h4>
+            <span class="badge bg-primary">Reto Activo</span>
+          </div>
+          <p class="text-muted small mb-3">{r.description}</p>
+          <a href="/dashboard" class="btn btn-primary btn-sm align-self-start">Participar ahora</a>
+        </div>
+      ))}
+
+      <!-- Feed de Proyectos -->
+      <h5 class="text-muted mb-3 fw-bold"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> Últimos Proyectos</h5>
+      
+      {proyectosRecientes.map(p => (
+        <div class="card p-4 mb-3">
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <!-- AVATAR Y NOMBRE CLICKEABLE -->
+            <a href={`/u/${p.author_username}`}>
+              <img 
+                src={p.author_avatar || `https://github.com/${p.author_username}.png`} 
+                class="rounded-circle" 
+                style="width: 44px; height: 44px; object-fit: cover;" 
+                alt={p.author_username}
+              />
+            </a>
+            <div>
+              <h4 class="h5 text-white mb-0">{p.title}</h4>
+              <span class="text-muted small">
+                Por <a href={`/u/${p.author_username}`} class="text-primary text-decoration-none fw-bold">@{p.author_username}</a> 
+                • <i class="bi bi-cpu me-1"></i>{p.glm_model}
+                • {new Date(p.created_at).toLocaleDateString("es-VE")}
+              </span>
+            </div>
+          </div>
+          <p class="text-light mb-3">{p.description}</p>
+          <div class="d-flex justify-content-between align-items-center border-top border-secondary border-opacity-25 pt-3">
+            <a href={`/proyectos/${p.id}`} class="text-decoration-none text-primary fw-bold small">Ver detalles <i class="bi bi-arrow-right"></i></a>
+            <span class="text-warning small"><i class="bi bi-star-fill me-1"></i>{p.stars || 0}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <!-- SIDEBAR DERECHO -->
+    <div class="col-12 col-lg-3">
+      <div class="sticky-top" style="top: 80px;">
+        
+        <div class="card p-4 mb-4">
+          <h6 class="text-muted fw-bold mb-3">Comunidad en números</h6>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-light"><i class="bi bi-box-seam me-2"></i>Proyectos</span>
+            <span class="badge bg-primary">{totalProyectos}</span>
+          </div>
+          <div class="d-flex justify-content-between">
+            <span class="text-light"><i class="bi bi-people me-2"></i>Builders</span>
+            <span class="badge bg-primary">{totalUsuarios}</span>
+          </div>
+        </div>
+
+        <div class="card p-4">
+          <h6 class="text-warning fw-bold mb-3"><i class="bi bi-star-fill me-1"></i> Top Builders</h6>
+          {buildersDestacados.length === 0 ? (
+            <p class="text-muted small">El admin aún no ha destacado a nadie.</p>
+          ) : (
+            <div class="d-flex flex-column gap-3">
+              {buildersDestacados.map(b => (
+                <a href={`/u/${b.username}`} class="d-flex align-items-center gap-2 text-decoration-none">
+                  <img src={b.avatar_url || `https://github.com/${b.username}.png`} class="rounded-circle" style="width: 36px; height: 36px;" />
+                  <div>
+                    <div class="text-light small fw-bold">@{b.username}</div>
+                  </div>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+      </div>
+    </div>
+
   </div>
 </Layout>

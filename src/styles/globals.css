@@ -103,3 +103,16 @@ body::after {
   box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
   transform: translateY(-2px);
 }
+
+/* =========================================
+   ANIMACIONES PARA LAS INSIGNIAS
+   ========================================= */
+@keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes glow { 0% { filter: drop-shadow(0 0 2px currentColor); } 50% { filter: drop-shadow(0 0 15px currentColor); } 100% { filter: drop-shadow(0 0 2px currentColor); } }
+@keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+.badge-anim-pulse { animation: pulse 2s infinite; }
+.badge-anim-glow { animation: glow 2s infinite; }
+.badge-anim-bounce { animation: bounce 2s infinite; }
+.badge-anim-spin { animation: spin 3s linear infinite; }

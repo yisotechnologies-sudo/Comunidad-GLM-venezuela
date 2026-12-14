@@ -45,7 +45,7 @@ try {
                 <td>
                   <div class="d-flex align-items-center gap-2">
                     <img src={u.avatar_url} width="32" height="32" class="rounded-circle" />
-                    <a href={`https://github.com/${u.username}`} target="_blank" class="text-primary text-decoration-none">@{u.username}</a>
+                    <a href={`/admin/usuarios/${u.id}`} class="text-primary text-decoration-none fw-bold">@{u.username}</a>
                     {u.is_admin === 1 && <span class="badge bg-warning text-dark">Admin</span>}
                   </div>
                 </td>

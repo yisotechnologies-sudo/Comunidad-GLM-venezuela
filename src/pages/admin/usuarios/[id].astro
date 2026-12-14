@@ -1,0 +1,141 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import AdminNav from '../../../components/AdminNav.astro';
+import { queryDatabase } from '../../../lib/db';
+
+const cookie = Astro.cookies.get("session");
+if (!cookie) return Astro.redirect("/");
+const session = cookie.json();
+if (!session.is_admin) return Astro.redirect("/");
+
+const { id } = Astro.params;
+
+// 1. Datos del usuario
+const userResult = await queryDatabase("SELECT * FROM users WHERE id = ?", [id]);
+const user = userResult[0];
+if (!user) return Astro.redirect("/admin/usuarios");
+
+// 2. Todos los proyectos del usuario
+const proyectos = await queryDatabase("SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC", [id]) || [];
+
+// 3. Insignias que YA tiene el usuario
+const userBadges = await queryDatabase(
+  "SELECT b.* FROM badges b JOIN user_badges ub ON b.id = ub.badge_id WHERE ub.user_id = ?", 
+  [id]
+) || [];
+
+// 4. Todas las insignias disponibles (para el select)
+const allBadges = await queryDatabase("SELECT * FROM badges") || [];
+
+// 5. Calcular total de estrellas
+const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
+---
+<Layout title={`Perfil de ${user.username}`}>
+  <div class="py-4">
+    <div class="mb-4">
+      <a href="/admin/usuarios" class="text-muted text-decoration-none"><i class="bi bi-arrow-left"></i> Volver a la lista</a>
+    </div>
+    <AdminNav />
+
+    <div class="row g-4 mt-2">
+      <!-- Columna Izquierda: Info del Usuario -->
+      <div class="col-12 col-lg-4">
+        <div class="card p-4 text-center border-primary">
+          <img src={user.avatar_url} class="rounded-circle mx-auto mb-3 border border-3 border-primary" style="width: 120px;" />
+          <h2 class="h3 text-white mb-1">@{user.username}</h2>
+          <p class="text-muted small mb-3">ID de Base de Datos: {user.id}</p>
+          
+          <div class="d-flex justify-content-center gap-3 mb-3">
+            <div>
+              <h4 class="text-warning mb-0 fw-bold"><i class="bi bi-star-fill"></i> {totalStars}</h4>
+              <span class="text-muted small">Estrellas</span>
+            </div>
+            <div>
+              <h4 class="text-info mb-0 fw-bold"><i class="bi bi-box-seam"></i> {proyectos.length}</h4>
+              <span class="text-muted small">Proyectos</span>
+            </div>
+          </div>
+
+          <a href={`https://github.com/${user.username}`} target="_blank" class="btn btn-outline-light btn-sm w-100 mb-2">
+            <i class="bi bi-github me-2"></i>Ver GitHub
+          </a>
+        </div>
+
+        <!-- Otorgar Insignias -->
+        <div class="card p-4 mt-4">
+          <h3 class="h5 text-white mb-3">Otorgar Insignia</h3>
+          <form action="/api/admin/action" method="POST" class="d-flex gap-2">
+            <input type="hidden" name="action" value="give_badge" />
+            <input type="hidden" name="user_id" value={user.id} />
+            <input type="hidden" name="redirect_to" value={`/admin/usuarios/${user.id}`} />
+            <select name="badge_id" class="form-select bg-dark text-white border-secondary form-select-sm" required>
+              <option value="">Elegir insignia...</option>
+              {allBadges.map(b => <option value={b.id}>{b.name}</option>)}
+            </select>
+            <button type="submit" class="btn btn-info btn-sm text-white"><i class="bi bi-plus-lg"></i></button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Columna Derecha: Insignias y Proyectos -->
+      <div class="col-12 col-lg-8">
+        
+        <!-- Insignias del Usuario -->
+        <div class="card p-4 mb-4">
+          <h3 class="h5 text-white mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Insignias Obtenidas</h3>
+          {userBadges.length === 0 ? (
+            <p class="text-muted small">Este usuario aún no tiene insignias.</p>
+          ) : (
+            <div class="d-flex flex-wrap gap-3">
+              {userBadges.map(b => (
+                <div class="border border-secondary rounded p-2 d-flex align-items-center gap-2 bg-dark">
+                  <i class={`bi ${b.icon} text-${b.color} fs-5 badge-anim-${b.animation}`}></i>
+                  <span class={`text-${b.color} fw-bold small`}>{b.name}</span>
+                  <form action="/api/admin/action" method="POST" class="ms-2">
+                    <input type="hidden" name="action" value="remove_user_badge" />
+                    <input type="hidden" name="user_id" value={user.id} />
+                    <input type="hidden" name="badge_id" value={b.id} />
+                    <input type="hidden" name="redirect_to" value={`/admin/usuarios/${user.id}`} />
+                    <button type="submit" class="btn-close btn-close-white" style="font-size: 0.6rem;" title="Quitar insignia"></button>
+                  </form>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <!-- Proyectos del Usuario -->
+        <div class="card p-4">
+          <h3 class="h5 text-white mb-3"><i class="bi bi-folder-fill text-primary me-2"></i>Proyectos Subidos</h3>
+          <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0">
+              <thead><tr><th>Título</th><th>Estrellas</th><th>Estado</th><th>Acción</th></tr></thead>
+              <tbody>
+                {proyectos.length === 0 ? (
+                  <tr><td colspan="4" class="text-center text-muted py-3">No hay proyectos.</td></tr>
+                ) : (
+                  proyectos.map(p => (
+                    <tr>
+                      <td><a href={`/proyectos/${p.id}`} target="_blank" class="text-white text-decoration-none">{p.title}</a></td>
+                      <td class="text-warning"><i class="bi bi-star-fill"></i> {p.stars || 0}</td>
+                      <td><span class={`badge ${p.status === 'approved' ? 'bg-success' : p.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger'}`}>{p.status}</span></td>
+                      <td>
+                        <form action="/api/admin/action" method="POST" class="d-inline">
+                          <input type="hidden" name="action" value="delete" />
+                          <input type="hidden" name="project_id" value={p.id} />
+                          <input type="hidden" name="redirect_to" value={`/admin/usuarios/${user.id}`} />
+                          <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Borrar proyecto?')"><i class="bi bi-trash"></i></button>
+                        </form>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</Layout>

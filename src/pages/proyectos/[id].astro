@@ -3,16 +3,18 @@ import Layout from '../../layouts/Layout.astro';
 import { queryDatabase } from '../../lib/db';
 
 const { id } = Astro.params;
-const result = await queryDatabase("SELECT * FROM projects WHERE id = ?", [id]);
+
+const result = await queryDatabase(
+  "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
+  [id]
+);
 const proyecto = result[0];
 
 if (!proyecto) return Astro.redirect("/proyectos");
 
-// Verificar sesión
 const cookie = Astro.cookies.get("session");
 const session = cookie ? cookie.json() : null;
 
-// Verificar si el usuario actual ya votó por este proyecto
 let yaVoto = false;
 if (session) {
   const voteCheck = await queryDatabase(
@@ -68,7 +70,16 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
       <h1 class="display-5 fw-bold text-white mb-3">{proyecto.title}</h1>
       <p class="lead text-muted mb-4">{proyecto.description}</p>
       
-      <div class="d-flex align-items-center gap-4 text-muted small">
+      <!-- AUTOR CLICKEABLE Y FECHA -->
+      <div class="d-flex flex-wrap align-items-center gap-4 text-muted small">
+        <a href={`/u/${proyecto.author_username}`} class="d-flex align-items-center gap-2 text-decoration-none text-white fw-bold">
+          <img 
+            src={proyecto.author_avatar || `https://github.com/${proyecto.author_username}.png`} 
+            class="rounded-circle" 
+            style="width: 28px; height: 28px;" 
+          />
+          @{proyecto.author_username}
+        </a>
         <span><i class="bi bi-calendar3 me-1"></i> {fecha}</span>
         <a href={proyecto.repo_url} target="_blank" class="text-decoration-none text-primary fw-bold">
           <i class="bi bi-github me-1"></i> Ver Repositorio
