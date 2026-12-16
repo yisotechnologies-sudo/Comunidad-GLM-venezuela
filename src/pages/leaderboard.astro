@@ -1,0 +1,104 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { queryDatabase } from '../lib/db';
+
+const url = new URL(Astro.request.url);
+const sort = url.searchParams.get("sort") || "stars";
+
+let orderBy = "total_stars DESC, project_count DESC";
+if (sort === "projects") orderBy = "project_count DESC, total_stars DESC";
+else if (sort === "wins") orderBy = "wins DESC, total_stars DESC";
+else if (sort === "badges") orderBy = "badge_count DESC, total_stars DESC";
+
+const leaders = await queryDatabase(`
+  SELECT 
+    u.id, u.username, u.avatar_url,
+    COUNT(DISTINCT p.id) as project_count,
+    COALESCE(SUM(p.stars), 0) as total_stars,
+    (SELECT COUNT(*) FROM challenges c WHERE c.winner_username = u.username) as wins,
+    (SELECT COUNT(*) FROM user_badges ub WHERE ub.user_id = u.id) as badge_count
+  FROM users u
+  LEFT JOIN projects p ON p.user_id = u.id AND p.status = 'approved'
+  GROUP BY u.id
+  HAVING COUNT(DISTINCT p.id) > 0
+  ORDER BY ${orderBy}
+  LIMIT 50
+`) || [];
+
+function medalColor(index) {
+  if (index === 0) return "text-warning";
+  if (index === 1) return "text-light";
+  if (index === 2) return "text-danger";
+  return "text-muted";
+}
+---
+<Layout title="Leaderboard | Comunidad GLM">
+  <div class="py-4">
+    <div class="text-center mb-5">
+      <h1 class="display-5 fw-bold text-white mb-2">
+        <i class="bi bi-trophy-fill text-warning me-2"></i>Leaderboard
+      </h1>
+      <p class="text-muted">Los builders que están dominando la comunidad con GLM.</p>
+    </div>
+
+    <!-- Filtros de ordenamiento -->
+    <div class="d-flex gap-2 flex-wrap justify-content-center mb-4">
+      <a href="/leaderboard?sort=stars" class={`btn btn-sm ${sort === 'stars' ? 'btn-primary' : 'btn-outline-light'}`}>
+        <i class="bi bi-star-fill me-1"></i> Por Estrellas
+      </a>
+      <a href="/leaderboard?sort=projects" class={`btn btn-sm ${sort === 'projects' ? 'btn-primary' : 'btn-outline-light'}`}>
+        <i class="bi bi-box-seam me-1"></i> Por Proyectos
+      </a>
+      <a href="/leaderboard?sort=wins" class={`btn btn-sm ${sort === 'wins' ? 'btn-primary' : 'btn-outline-light'}`}>
+        <i class="bi bi-trophy me-1"></i> Por Retos Ganados
+      </a>
+      <a href="/leaderboard?sort=badges" class={`btn btn-sm ${sort === 'badges' ? 'btn-primary' : 'btn-outline-light'}`}>
+        <i class="bi bi-award me-1"></i> Por Insignias
+      </a>
+    </div>
+
+    {leaders.length === 0 ? (
+      <div class="alert alert-dark text-center py-5">
+        <i class="bi bi-bar-chart fs-1 d-block mb-3 text-muted"></i>
+        <h4 class="text-white">Aún no hay datos en el ranking</h4>
+        <p class="text-muted mb-0">El leaderboard se llena cuando los usuarios empiezan a publicar proyectos aprobados.</p>
+      </div>
+    ) : (
+      <div class="row g-3">
+        {leaders.map((u, index) => (
+          <div class="col-12 col-md-6 col-lg-4">
+            <a href={`/u/${u.username}`} class="text-decoration-none">
+              <div class={`card p-3 h-100 ${index < 3 ? 'border-' + (index === 0 ? 'warning' : index === 1 ? 'light' : 'danger') : ''}`}>
+                <div class="d-flex align-items-center gap-3">
+                  <div class={`fw-bold fs-4 ${medalColor(index)}`} style="min-width: 40px;">
+                    {index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : `#${index + 1}`}
+                  </div>
+                  <img 
+                    src={u.avatar_url || `https://github.com/${u.username}.png`} 
+                    alt={u.username} 
+                    class="rounded-circle border border-2 border-secondary" 
+                    style="width: 56px; height: 56px; object-fit: cover;" 
+                  />
+                  <div class="flex-grow-1 overflow-hidden">
+                    <h3 class="h6 text-white mb-1 text-truncate">@{u.username}</h3>
+                    <div class="d-flex flex-wrap gap-2 small text-muted">
+                      <span><i class="bi bi-box-seam"></i> {u.project_count}</span>
+                      <span class="text-warning"><i class="bi bi-star-fill"></i> {u.total_stars}</span>
+                      {u.wins > 0 && <span class="text-info"><i class="bi bi-trophy-fill"></i> {u.wins}</span>}
+                      {u.badge_count > 0 && <span><i class="bi bi-award-fill"></i> {u.badge_count}</span>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </a>
+          </div>
+        ))}
+      </div>
+    )}
+
+    <div class="text-center mt-5 small text-muted">
+      <i class="bi bi-info-circle me-1"></i>
+      El ranking se calcula solo con proyectos aprobados. Actualizado al instante.
+    </div>
+  </div>
+</Layout>

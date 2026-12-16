@@ -66,7 +66,7 @@ const totalUsuarios = stats[0]?.u_count || 0;
             <span class="badge bg-primary">Reto Activo</span>
           </div>
           <p class="text-muted small mb-3">{r.description}</p>
-          <a href="/dashboard" class="btn btn-primary btn-sm align-self-start">Participar ahora</a>
+          <a href={`/retos/${r.id}`} class="btn btn-primary btn-sm align-self-start">Participar ahora</a>
         </div>
       ))}
 

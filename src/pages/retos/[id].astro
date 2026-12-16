@@ -1,0 +1,147 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { queryDatabase } from '../../lib/db';
+
+const { id } = Astro.params;
+
+const challengeRows = await queryDatabase("SELECT * FROM challenges WHERE id = ?", [id]);
+const challenge = challengeRows[0];
+if (!challenge) return Astro.redirect("/retos");
+
+const cookie = Astro.cookies.get("session");
+const session = cookie ? cookie.json() : null;
+
+const submissions = await queryDatabase(`
+  SELECT s.id as submission_id, s.project_id, s.user_id as submitter_id, s.created_at as submitted_at,
+         p.title, p.description, p.glm_model, p.stars,
+         u.username, u.avatar_url,
+         (SELECT COUNT(*) FROM challenge_votes cv WHERE cv.challenge_id = s.challenge_id AND cv.project_id = s.project_id) as vote_count
+  FROM submissions s
+  JOIN projects p ON s.project_id = p.id
+  JOIN users u ON s.user_id = u.id
+  WHERE s.challenge_id = ?
+  ORDER BY vote_count DESC, s.created_at ASC
+`, [id]) || [];
+
+let myVoteProjectId = null;
+if (session) {
+  const voteRows = await queryDatabase(
+    "SELECT project_id FROM challenge_votes WHERE challenge_id = ? AND user_id = ?",
+    [id, session.id]
+  );
+  if (voteRows && voteRows.length > 0) myVoteProjectId = voteRows[0].project_id;
+}
+
+let eligibleProjects = [];
+if (session && challenge.status === 'active') {
+  eligibleProjects = await queryDatabase(`
+    SELECT p.id, p.title FROM projects p
+    WHERE p.user_id = ? AND p.status = 'approved'
+      AND p.id NOT IN (SELECT project_id FROM submissions WHERE challenge_id = ?)
+  `, [session.id, id]) || [];
+}
+
+const isActive = challenge.status === 'active';
+---
+<Layout title={challenge.title}>
+  <div class="py-4">
+    <a href="/retos" class="text-muted text-decoration-none mb-4 d-inline-block">
+      <i class="bi bi-arrow-left me-1"></i> Volver a retos
+    </a>
+
+    <div class="card p-4 p-md-5 mb-4 border-start border-4 border-primary">
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <span class={`badge ${isActive ? 'bg-primary' : 'bg-success'}`}>
+          {isActive ? 'Reto Activo' : 'Concluido'}
+        </span>
+        <span class="text-muted small"><i class="bi bi-calendar3 me-1"></i>{new Date(challenge.created_at).toLocaleDateString("es-VE")}</span>
+      </div>
+      <h1 class="display-5 fw-bold text-white mb-2">{challenge.title}</h1>
+      <p class="lead text-muted mb-0">{challenge.description}</p>
+      {!isActive && challenge.winner_username && (
+        <div class="mt-4 pt-4 border-top border-secondary border-opacity-25">
+          <span class="text-muted">Ganador:</span>{" "}
+          <a href={`/u/${challenge.winner_username}`} class="text-warning fw-bold text-decoration-none fs-5">🏆 @{challenge.winner_username}</a>
+        </div>
+      )}
+    </div>
+
+    {isActive && session && eligibleProjects.length > 0 && (
+      <div class="card p-4 mb-4 border-success">
+        <h2 class="h5 text-white mb-3"><i class="bi bi-cloud-arrow-up me-2 text-success"></i>Inscribir un proyecto</h2>
+        <form action="/api/challenges/submit" method="POST" class="d-flex gap-2 flex-wrap">
+          <input type="hidden" name="challenge_id" value={challenge.id} />
+          <select name="project_id" class="form-select bg-dark text-white border-secondary" required style="flex: 1; min-width: 200px;">
+            <option value="">Elige un proyecto aprobado...</option>
+            {eligibleProjects.map(p => <option value={p.id}>{p.title}</option>)}
+          </select>
+          <button type="submit" class="btn btn-success text-nowrap">
+            <i class="bi bi-plus-lg me-1"></i> Inscribir
+          </button>
+        </form>
+      </div>
+    )}
+    {isActive && session && eligibleProjects.length === 0 && (
+      <div class="alert alert-dark small mb-4">
+        <i class="bi bi-info-circle me-2"></i>No tienes proyectos aprobados disponibles para inscribir.
+        <a href="/dashboard" class="text-primary">Publica uno en tu dashboard</a>.
+      </div>
+    )}
+    {isActive && !session && (
+      <div class="alert alert-dark mb-4">
+        <i class="bi bi-info-circle me-2"></i>
+        <a href="/api/auth/github" class="text-primary fw-bold">Inicia sesión</a> para inscribir tu proyecto o votar.
+      </div>
+    )}
+
+    <h2 class="h4 fw-bold text-white mb-3"><i class="bi bi-list-check text-warning me-2"></i>Inscripciones ({submissions.length})</h2>
+    {submissions.length === 0 ? (
+      <div class="alert alert-dark text-center py-4">Aún no hay proyectos inscritos en este reto. ¡Sé el primero!</div>
+    ) : (
+      <div class="row g-3">
+        {submissions.map(s => {
+          const isVotedByMe = myVoteProjectId === s.project_id;
+          const canVote = isActive && session && session.id !== s.submitter_id;
+          return (
+            <div class="col-12">
+              <div class={`card p-4 ${isVotedByMe ? 'border-warning' : ''}`}>
+                <div class="d-flex justify-content-between align-items-start mb-2 gap-3">
+                  <div class="flex-grow-1">
+                    <h3 class="h5 text-white mb-1">
+                      <a href={`/proyectos/${s.project_id}`} class="text-decoration-none text-white">{s.title}</a>
+                    </h3>
+                    <p class="text-muted small mb-2">{s.description}</p>
+                    <div class="d-flex align-items-center gap-3 text-muted small flex-wrap">
+                      <a href={`/u/${s.username}`} class="text-decoration-none text-muted d-flex align-items-center gap-2">
+                        <img src={s.avatar_url || `https://github.com/${s.username}.png`} class="rounded-circle" style="width: 20px; height: 20px;" />
+                        @{s.username}
+                      </a>
+                      <span class="badge bg-primary bg-opacity-25 text-primary">{s.glm_model}</span>
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <div class="fs-3 fw-bold text-warning"><i class="bi bi-star-fill me-1"></i>{s.vote_count}</div>
+                    <span class="text-muted small">{s.vote_count === 1 ? 'voto' : 'votos'}</span>
+                  </div>
+                </div>
+                {canVote && (
+                  <form action="/api/challenges/vote" method="POST" class="mt-3">
+                    <input type="hidden" name="challenge_id" value={challenge.id} />
+                    <input type="hidden" name="project_id" value={s.project_id} />
+                    <button type="submit" class={`btn btn-sm ${isVotedByMe ? 'btn-warning' : 'btn-outline-warning'}`}>
+                      <i class={`bi ${isVotedByMe ? 'bi-star-fill' : 'bi-star'} me-1`}></i>
+                      {isVotedByMe ? 'Quitar mi voto' : 'Votar por este proyecto'}
+                    </button>
+                  </form>
+                )}
+                {!isActive && isVotedByMe && (
+                  <div class="mt-2 small text-warning"><i class="bi bi-check-circle-fill me-1"></i>Votaste por este proyecto</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+</Layout>

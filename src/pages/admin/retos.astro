@@ -8,8 +8,23 @@ if (!cookie) return Astro.redirect("/");
 const session = cookie.json();
 if (!session.is_admin) return Astro.redirect("/");
 
-const retos = await queryDatabase("SELECT * FROM challenges ORDER BY created_at DESC");
-const usuarios = await queryDatabase("SELECT username FROM users");
+const retos = await queryDatabase("SELECT * FROM challenges ORDER BY created_at DESC") || [];
+const usuarios = await queryDatabase("SELECT username FROM users") || [];
+
+const submissionsByChallenge = {};
+for (const r of retos) {
+  if (r.status === 'active') {
+    submissionsByChallenge[r.id] = await queryDatabase(`
+      SELECT s.project_id, p.title, u.username,
+             (SELECT COUNT(*) FROM challenge_votes cv WHERE cv.challenge_id = s.challenge_id AND cv.project_id = s.project_id) as vote_count
+      FROM submissions s
+      JOIN projects p ON s.project_id = p.id
+      JOIN users u ON s.user_id = u.id
+      WHERE s.challenge_id = ?
+      ORDER BY vote_count DESC
+    `, [r.id]) || [];
+  }
+}
 ---
 <Layout title="Gestión de Retos">
   <div class="py-4">
@@ -17,55 +32,84 @@ const usuarios = await queryDatabase("SELECT username FROM users");
     <AdminNav />
 
     <div class="row g-4 mt-2">
-      <!-- Formulario Crear Reto -->
-      <div class="col-12 col-lg-5">
+      <div class="col-12 col-lg-4">
         <div class="card p-4 border-primary">
-          <h2 class="h4 text-white mb-3"><i class="bi bi-megaphone-fill text-primary me-2"></i>Publicar un Reto</h2>
+          <h2 class="h5 text-white mb-3">Publicar Reto</h2>
           <form action="/api/admin/action" method="POST">
             <input type="hidden" name="action" value="create_challenge" />
             <input type="hidden" name="redirect_to" value="/admin/retos" />
             <div class="mb-3">
-              <label class="form-label text-muted small">Título del Reto</label>
-              <input type="text" name="challenge_title" class="form-control bg-dark text-white border-secondary" required>
+              <input type="text" name="challenge_title" class="form-control bg-dark text-white border-secondary" placeholder="Título" required>
             </div>
             <div class="mb-3">
-              <label class="form-label text-muted small">Descripción</label>
-              <textarea name="challenge_desc" class="form-control bg-dark text-white border-secondary" rows="3" required></textarea>
+              <textarea name="challenge_desc" class="form-control bg-dark text-white border-secondary" rows="3" placeholder="Descripción" required></textarea>
             </div>
-            <button type="submit" class="btn btn-primary w-100">Publicar Reto Activo</button>
+            <button type="submit" class="btn btn-primary w-100">Publicar Reto</button>
           </form>
         </div>
       </div>
 
-      <!-- Lista de Retos -->
-      <div class="col-12 col-lg-7">
+      <div class="col-12 col-lg-8">
         <div class="card p-4">
-          <h2 class="h4 text-white mb-3"><i class="bi bi-list-task text-secondary me-2"></i>Historial de Retos</h2>
+          <h2 class="h5 text-white mb-3">Historial de Retos</h2>
           <div class="d-flex flex-column gap-3">
-            {retos.map(r => (
-              <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
-                <div class="d-flex justify-content-between mb-2">
-                  <h3 class="h6 text-white mb-0">{r.title}</h3>
-                  <span class={`badge ${r.status === 'active' ? 'bg-primary' : 'bg-success'}`}>{r.status}</span>
+            {retos.map(r => {
+              const subs = submissionsByChallenge[r.id] || [];
+              return (
+                <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
+                  <div class="d-flex justify-content-between mb-2">
+                    <h3 class="h6 text-white mb-0">{r.title}</h3>
+                    <span class={`badge ${r.status === 'active' ? 'bg-primary' : 'bg-success'}`}>{r.status}</span>
+                  </div>
+                  <p class="text-muted small mb-3">{r.description}</p>
+
+                  {r.status === 'active' ? (
+                    <>
+                      <h4 class="small text-muted fw-bold mb-2">Inscripciones ({subs.length})</h4>
+                      {subs.length === 0 ? (
+                        <p class="small text-muted fst-italic mb-3">Aún no hay inscripciones.</p>
+                      ) : (
+                        <ul class="list-unstyled mb-3">
+                          {subs.map(s => (
+                            <li class="d-flex justify-content-between align-items-center small py-1 border-bottom border-secondary border-opacity-25">
+                              <span class="text-light">{s.title} <span class="text-muted">por @{s.username}</span></span>
+                              <span class="text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{s.vote_count}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      {subs.length > 0 && (
+                        <form action="/api/admin/action" method="POST" class="d-flex gap-2 mb-2">
+                          <input type="hidden" name="action" value="auto_finalize_challenge" />
+                          <input type="hidden" name="challenge_id" value={r.id} />
+                          <input type="hidden" name="redirect_to" value="/admin/retos" />
+                          <button type="submit" class="btn btn-warning btn-sm w-100" onclick="return confirm('¿Finalizar con el más votado?')">
+                            <i class="bi bi-trophy-fill me-1"></i> Finalizar con el más votado (@{subs[0].username})
+                          </button>
+                        </form>
+                      )}
+
+                      <details>
+                        <summary class="text-muted small">Elegir ganador manualmente</summary>
+                        <form action="/api/admin/action" method="POST" class="d-flex gap-2 mt-2">
+                          <input type="hidden" name="action" value="complete_challenge" />
+                          <input type="hidden" name="challenge_id" value={r.id} />
+                          <input type="hidden" name="redirect_to" value="/admin/retos" />
+                          <select name="winner_username" class="form-select bg-dark text-white border-secondary form-select-sm" required>
+                            <option value="">Seleccionar ganador...</option>
+                            {usuarios.map(u => <option value={u.username}>@{u.username}</option>)}
+                          </select>
+                          <button type="submit" class="btn btn-outline-warning btn-sm text-nowrap">Finalizar</button>
+                        </form>
+                      </details>
+                    </>
+                  ) : (
+                    <div class="text-success small fw-bold"><i class="bi bi-trophy-fill me-1"></i> Ganador: @{r.winner_username}</div>
+                  )}
                 </div>
-                <p class="text-muted small mb-3">{r.description}</p>
-                
-                {r.status === 'active' ? (
-                  <form action="/api/admin/action" method="POST" class="d-flex gap-2">
-                    <input type="hidden" name="action" value="complete_challenge" />
-                    <input type="hidden" name="challenge_id" value={r.id} />
-                    <input type="hidden" name="redirect_to" value="/admin/retos" />
-                    <select name="winner_username" class="form-select bg-dark text-white border-secondary form-select-sm" required>
-                      <option value="">Seleccionar ganador...</option>
-                      {usuarios.map(u => <option value={u.username}>@{u.username}</option>)}
-                    </select>
-                    <button type="submit" class="btn btn-warning btn-sm text-nowrap"><i class="bi bi-trophy"></i> Declarar Ganador</button>
-                  </form>
-                ) : (
-                  <div class="text-success small fw-bold"><i class="bi bi-trophy-fill me-1"></i> Ganador: @{r.winner_username}</div>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>
