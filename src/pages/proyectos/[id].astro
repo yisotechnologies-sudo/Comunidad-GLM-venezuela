@@ -4,6 +4,9 @@ import { queryDatabase } from '../../lib/db';
 
 const { id } = Astro.params;
 
+const cookie = Astro.cookies.get("session");
+const session = cookie ? cookie.json() : null;
+
 const result = await queryDatabase(
   "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
   [id]
@@ -12,8 +15,11 @@ const proyecto = result[0];
 
 if (!proyecto) return Astro.redirect("/proyectos");
 
-const cookie = Astro.cookies.get("session");
-const session = cookie ? cookie.json() : null;
+const isOwner = session && session.id === proyecto.user_id;
+const isAdmin = session && session.is_admin;
+if (proyecto.status !== 'approved' && !isOwner && !isAdmin) {
+  return Astro.redirect("/proyectos");
+}
 
 let yaVoto = false;
 if (session) {
@@ -42,22 +48,22 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
           </span>
           {proyecto.glm_md_verified ? (
             <span class="badge bg-success bg-opacity-25 text-success border border-success rounded-pill px-3 py-1">
-              <i class="bi bi-patch-check-fill me-1"></i> GLM.md Verificado
+              <i class="bi bi-patch-check-fill me-1"></i> AI.md Verificado
             </span>
           ) : (
             <span class="badge bg-warning bg-opacity-25 text-warning border border-warning rounded-pill px-3 py-1">
-              <i class="bi bi-exclamation-triangle-fill me-1"></i> Pendiente
+              <i class="bi bi-exclamation-triangle-fill me-1"></i> Sin verificar
             </span>
           )}
         </div>
 
-        <!-- BOTÓN DE VOTAR -->
         {session ? (
-          <form action="/api/projects/vote" method="POST">
+          <form id="vote-form">
             <input type="hidden" name="project_id" value={proyecto.id} />
-            <button type="submit" class={`btn ${yaVoto ? 'btn-warning' : 'btn-outline-warning'} fw-bold`}>
-              <i class={`bi ${yaVoto ? 'bi-star-fill' : 'bi-star'} me-1`}></i> 
-              {proyecto.stars || 0} {proyecto.stars === 1 ? 'Estrella' : 'Estrellas'}
+            <button type="submit" id="vote-button" class={`btn ${yaVoto ? 'btn-warning' : 'btn-outline-warning'} fw-bold`}>
+              <i id="vote-icon" class={`bi ${yaVoto ? 'bi-star-fill' : 'bi-star'} me-1`}></i> 
+              <span id="vote-count">{proyecto.stars || 0}</span> 
+              <span id="vote-label">{proyecto.stars === 1 ? 'Estrella' : 'Estrellas'}</span>
             </button>
           </form>
         ) : (
@@ -70,7 +76,6 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
       <h1 class="display-5 fw-bold text-white mb-3">{proyecto.title}</h1>
       <p class="lead text-muted mb-4">{proyecto.description}</p>
       
-      <!-- AUTOR CLICKEABLE Y FECHA -->
       <div class="d-flex flex-wrap align-items-center gap-4 text-muted small">
         <a href={`/u/${proyecto.author_username}`} class="d-flex align-items-center gap-2 text-decoration-none text-white fw-bold">
           <img 
@@ -90,10 +95,56 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
     <div class="row">
       <div class="col-12 col-lg-8">
         <div class="card p-4">
-          <h3 class="h5 text-white mb-3"><i class="bi bi-file-earmark-code me-2 text-primary"></i>Archivo GLM.md</h3>
+          <h3 class="h5 text-white mb-3"><i class="bi bi-file-earmark-code me-2 text-primary"></i>Archivo AI.md</h3>
           <pre class="text-light p-3 rounded" style="background: #0d1117; border: 1px solid #30363d; white-space: pre-wrap; font-family: monospace;">{proyecto.glm_md_content || "No se encontró contenido."}</pre>
         </div>
       </div>
     </div>
   </div>
+
+  <script>
+    const form = document.getElementById('vote-form');
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const button = document.getElementById('vote-button');
+        const icon = document.getElementById('vote-icon');
+        const count = document.getElementById('vote-count');
+        const label = document.getElementById('vote-label');
+        button.disabled = true;
+
+        try {
+          const body = new URLSearchParams(new FormData(form));
+          const res = await fetch('/api/projects/vote', {
+            method: 'POST',
+            headers: { 
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            body: body.toString()
+          });
+          const data = await res.json();
+          if (data.success) {
+            count.textContent = data.stars;
+            label.textContent = data.stars === 1 ? 'Estrella' : 'Estrellas';
+            if (data.voted) {
+              button.classList.remove('btn-outline-warning');
+              button.classList.add('btn-warning');
+              icon.classList.remove('bi-star');
+              icon.classList.add('bi-star-fill');
+            } else {
+              button.classList.remove('btn-warning');
+              button.classList.add('btn-outline-warning');
+              icon.classList.remove('bi-star-fill');
+              icon.classList.add('bi-star');
+            }
+          }
+        } catch (err) {
+          console.error('Error votando:', err);
+        } finally {
+          button.disabled = false;
+        }
+      });
+    }
+  </script>
 </Layout>

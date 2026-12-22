@@ -2,55 +2,77 @@ import { queryDatabase } from "../../lib/db";
 
 export const POST = async ({ request, cookies, redirect }) => {
   const cookie = cookies.get("session");
-  if (!cookie) return redirect("/");
+  if (!cookie) return redirect("/api/auth/github");
   const session = cookie.json();
 
   const formData = await request.formData();
-  const title = formData.get("title");
-  const description = formData.get("description");
-  const repoUrl = formData.get("repo_url");
-  const glmModel = formData.get("glm_model");
+  const title = (formData.get("title") || "").toString().trim();
+  const description = (formData.get("description") || "").toString().trim();
+  const repoUrl = (formData.get("repo_url") || "").toString().trim();
+  const glmModel = (formData.get("glm_model") || "").toString().trim();
 
-  // 1. Validar que la URL sea de GitHub
+  if (!title || !description || !repoUrl || !glmModel) {
+    return redirect("/dashboard?error=missing_fields");
+  }
+
   const githubRegex = /^https:\/\/github\.com\/([^\/]+)\/([^\/]+)/;
   const match = repoUrl.match(githubRegex);
-  if (!match) return new Response("URL de GitHub inválida", { status: 400 });
-  
+  if (!match) return redirect("/dashboard?error=invalid_url");
+
   const [, owner, repo] = match;
+  const token = import.meta.env.GITHUB_TOKEN;
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+
+  let repoExists = false;
+  try {
+    const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers });
+    repoExists = repoRes.ok;
+  } catch { repoExists = false; }
+
+  if (!repoExists) return redirect("/dashboard?error=repo_not_found");
+
   let verified = 0;
   let mdContent = "";
-
   try {
-    // 2. Intentar buscar el GLM.md en el repositorio
-    const token = import.meta.env.GITHUB_TOKEN;
-    const headers = { Authorization: `Bearer ${token}` };
-
-    let res = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/main/GLM.md`, { headers });
-    if (!res.ok) {
-      res = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/master/GLM.md`, { headers });
+    // Buscar AI.md primero, luego GLM.md como fallback
+    for (const name of ["AI.md", "GLM.md"]) {
+      for (const branch of ["main", "master"]) {
+        const res = await fetch(
+          `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${name}`,
+          { headers }
+        );
+        if (res.ok) {
+          mdContent = await res.text();
+          break;
+        }
+      }
+      if (mdContent) break;
     }
 
-    if (res.ok) {
-      mdContent = await res.text();
-      if (mdContent.length > 50 && mdContent.toLowerCase().includes("glm")) {
+    if (mdContent) {
+      const lower = mdContent.toLowerCase();
+      if (mdContent.length > 50 && (lower.includes("modelo") || lower.includes("model:"))) {
         verified = 1;
       }
     }
-  } catch (error) {
-    console.error("Error validando el repo:", error);
+  } catch {
+    // verified queda en 0
   }
 
-  // 3. Generamos los datos necesarios
-  const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+  const baseSlug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "") || "proyecto";
   const slug = `${baseSlug}-${Date.now().toString().slice(-4)}`;
   const now = new Date().toISOString();
 
-  // 4. Guardar en la base de datos D1 (Agregando updated_at y status)
-  await queryDatabase(
-    `INSERT INTO projects (user_id, title, slug, description, repo_url, glm_model, glm_md_content, glm_md_verified, status, created_at, updated_at) 
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [session.id, title, slug, description, repoUrl, glmModel, mdContent, verified, 'pending', now, now]
-  );
+  try {
+    await queryDatabase(
+      `INSERT INTO projects (user_id, title, slug, description, repo_url, glm_model, glm_md_content, glm_md_verified, status, created_at, updated_at) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+      [session.id, title, slug, description, repoUrl, glmModel, mdContent, verified, now, now]
+    );
+  } catch (error) {
+    console.error("Error guardando proyecto:", error);
+    return redirect("/dashboard?error=save_failed");
+  }
 
-  return redirect("/dashboard");
+  return redirect(`/dashboard?success=published&verified=${verified}`);
 };

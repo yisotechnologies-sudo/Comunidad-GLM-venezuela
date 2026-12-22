@@ -1,11 +1,12 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { queryDatabase } from '../lib/db';
+import { getRecentActivity } from '../lib/activity';
+import { timeAgo } from '../lib/time';
 
 const cookie = Astro.cookies.get("session");
 const session = cookie ? cookie.json() : null;
 
-// Feed central CON JOIN para traer el autor
 const proyectosRecientes = await queryDatabase(
   "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.status = 'approved' ORDER BY p.created_at DESC LIMIT 5"
 ) || [];
@@ -19,95 +20,200 @@ const buildersDestacados = await queryDatabase(
 ) || [];
 
 const stats = await queryDatabase(
-  "SELECT (SELECT COUNT(*) FROM projects) as p_count, (SELECT COUNT(*) FROM users) as u_count"
+  "SELECT (SELECT COUNT(*) FROM projects WHERE status = 'approved') as p_count, (SELECT COUNT(*) FROM users) as u_count"
 );
 const totalProyectos = stats[0]?.p_count || 0;
 const totalUsuarios = stats[0]?.u_count || 0;
+
+let votedSet = new Set();
+if (session && proyectosRecientes.length > 0) {
+  const ids = proyectosRecientes.map(p => p.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const voteRows = await queryDatabase(
+    `SELECT project_id FROM project_votes WHERE user_id = ? AND project_id IN (${placeholders})`,
+    [session.id, ...ids]
+  ) || [];
+  votedSet = new Set(voteRows.map(v => v.project_id));
+}
+
+const actividad = await getRecentActivity(5);
 ---
-<Layout title="Inicio | Comunidad GLM">
+<Layout title="Inicio | Comunidad IA">
   <div class="row g-4 py-3">
-    
-    <!-- SIDEBAR IZQUIERDO -->
-    <div class="col-12 col-lg-3">
-      <div class="sticky-top" style="top: 80px;">
+
+    <div class="col-12 col-lg-3 order-3 order-lg-1">
+      <div class="sticky-top" style="top: 80px; z-index: 10;">
         {session ? (
-          <div class="card p-4 text-center mb-4">
-            <img src={`https://github.com/${session.username}.png`} class="rounded-circle mx-auto mb-3 border border-2 border-primary" style="width: 80px;" alt={session.username} />
+          <div class="card p-4 text-center">
+            <img
+              src={`https://github.com/${session.username}.png`}
+              class="rounded-circle mx-auto mb-3 border border-2 border-primary"
+              style="width: 80px;"
+              alt={session.username}
+            />
             <h5 class="text-white mb-1">@{session.username}</h5>
-            <span class="badge bg-primary bg-opacity-25 text-primary mb-3">Builder Activo</span>
-            <a href={`/u/${session.username}`} class="btn btn-outline-primary btn-sm w-100 mb-2"><i class="bi bi-person me-2"></i>Mi Perfil Público</a>
-            <a href="/dashboard" class="btn btn-outline-light btn-sm w-100"><i class="bi bi-speedometer2 me-2"></i>Mi Dashboard</a>
+            <span class="badge bg-primary bg-opacity-25 text-primary mb-3">Builder</span>
+            <a href={`/u/${session.username}`} class="btn btn-outline-primary btn-sm w-100">
+              <i class="bi bi-person me-2"></i>Mi Perfil Público
+            </a>
           </div>
         ) : (
-          <div class="card p-4 text-center mb-4">
+          <div class="card p-4 text-center">
             <h5 class="text-white mb-3">Únete a la comunidad</h5>
-            <p class="text-muted small">Demuestra tu talento con GLM y conecta con otros developers venezolanos.</p>
-            <a href="/api/auth/github" class="btn btn-primary w-100"><i class="bi bi-github me-2"></i>Iniciar Sesión</a>
+            <p class="text-muted small">Demuestra tu talento con IA y conecta con otros developers venezolanos.</p>
+            <a href="/api/auth/github" class="btn btn-primary w-100">
+              <i class="bi bi-github me-2"></i>Iniciar Sesión
+            </a>
           </div>
         )}
-        
-        <div class="card p-2">
-          <ul class="nav flex-column">
-            <li class="nav-item"><a href="/" class="nav-link text-white active"><i class="bi bi-house-door me-2 text-primary"></i>Inicio</a></li>
-            <li class="nav-item"><a href="/proyectos" class="nav-link text-muted"><i class="bi bi-compass me-2"></i>Explorar</a></li>
-          </ul>
-        </div>
       </div>
     </div>
 
-    <!-- FEED CENTRAL -->
-    <div class="col-12 col-lg-6">
-      
-      <!-- Retos Activos -->
-      {retosActivos.map(r => (
-        <div class="card p-4 mb-4 border-start border-4 border-primary">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <h4 class="h5 text-white mb-0"><i class="bi bi-megaphone-fill text-primary me-2"></i>{r.title}</h4>
-            <span class="badge bg-primary">Reto Activo</span>
-          </div>
-          <p class="text-muted small mb-3">{r.description}</p>
-          <a href={`/retos/${r.id}`} class="btn btn-primary btn-sm align-self-start">Participar ahora</a>
-        </div>
-      ))}
+    <div class="col-12 col-lg-6 order-1 order-lg-2">
 
-      <!-- Feed de Proyectos -->
-      <h5 class="text-muted mb-3 fw-bold"><i class="bi bi-lightning-charge-fill text-warning me-1"></i> Últimos Proyectos</h5>
-      
-      {proyectosRecientes.map(p => (
-        <div class="card p-4 mb-3">
-          <div class="d-flex align-items-center gap-3 mb-3">
-            <!-- AVATAR Y NOMBRE CLICKEABLE -->
-            <a href={`/u/${p.author_username}`}>
-              <img 
-                src={p.author_avatar || `https://github.com/${p.author_username}.png`} 
-                class="rounded-circle" 
-                style="width: 44px; height: 44px; object-fit: cover;" 
-                alt={p.author_username}
-              />
-            </a>
-            <div>
-              <h4 class="h5 text-white mb-0">{p.title}</h4>
-              <span class="text-muted small">
-                Por <a href={`/u/${p.author_username}`} class="text-primary text-decoration-none fw-bold">@{p.author_username}</a> 
-                • <i class="bi bi-cpu me-1"></i>{p.glm_model}
-                • {new Date(p.created_at).toLocaleDateString("es-VE")}
-              </span>
+      {retosActivos.map(r => {
+        const daysLeft = r.ends_at ? Math.ceil((new Date(r.ends_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+        return (
+          <div class="card p-4 mb-4 border-start border-4 border-primary">
+            <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+              <h4 class="h5 text-white mb-0">
+                <i class="bi bi-megaphone-fill text-primary me-2"></i>{r.title}
+              </h4>
+              <span class="badge bg-primary text-nowrap">Reto Activo</span>
             </div>
+            <p class="text-muted small mb-2">{r.description}</p>
+            {daysLeft !== null && (
+              <p class="small mb-3 text-warning">
+                <i class="bi bi-clock-history me-1"></i>
+                {daysLeft > 0 ? `Cierra en ${daysLeft} día${daysLeft === 1 ? '' : 's'}` : 'Cerrado'}
+              </p>
+            )}
+            <a href={`/retos/${r.id}`} class="btn btn-primary btn-sm align-self-start">
+              Participar ahora
+            </a>
           </div>
-          <p class="text-light mb-3">{p.description}</p>
-          <div class="d-flex justify-content-between align-items-center border-top border-secondary border-opacity-25 pt-3">
-            <a href={`/proyectos/${p.id}`} class="text-decoration-none text-primary fw-bold small">Ver detalles <i class="bi bi-arrow-right"></i></a>
-            <span class="text-warning small"><i class="bi bi-star-fill me-1"></i>{p.stars || 0}</span>
-          </div>
+        );
+      })}
+
+      <h5 class="text-muted mb-3 fw-bold">
+        <i class="bi bi-lightning-charge-fill text-warning me-1"></i> Últimos Proyectos
+      </h5>
+
+      {proyectosRecientes.length === 0 ? (
+        <div class="alert alert-dark text-center py-4">
+          Aún no hay proyectos aprobados. ¡Sé el primero en publicar!
         </div>
-      ))}
+      ) : (
+        proyectosRecientes.map(p => {
+          const isVoted = votedSet.has(p.id);
+          return (
+            <div class="card p-4 mb-3">
+              <div class="d-flex align-items-center gap-3 mb-3">
+                <a href={`/u/${p.author_username}`} class="flex-shrink-0">
+                  <img
+                    src={p.author_avatar || `https://github.com/${p.author_username}.png`}
+                    class="rounded-circle"
+                    style="width: 44px; height: 44px; object-fit: cover;"
+                    alt={p.author_username}
+                  />
+                </a>
+                <div class="flex-grow-1 overflow-hidden" style="min-width: 0;">
+                  <h4 class="h5 text-white mb-0 text-truncate">{p.title}</h4>
+                  <span class="text-muted small">
+                    Por <a href={`/u/${p.author_username}`} class="text-primary text-decoration-none fw-bold">@{p.author_username}</a>
+                    • <i class="bi bi-cpu me-1"></i>{p.glm_model}
+                    • {new Date(p.created_at).toLocaleDateString("es-VE")}
+                  </span>
+                </div>
+              </div>
+              <p class="text-light mb-3">{p.description}</p>
+              <div class="d-flex justify-content-between align-items-center border-top border-secondary border-opacity-25 pt-3 gap-2">
+                <a href={`/proyectos/${p.id}`} class="btn btn-outline-primary btn-sm flex-grow-1">
+                  Ver detalles <i class="bi bi-arrow-right ms-1"></i>
+                </a>
+                {session ? (
+                  <button
+                    type="button"
+                    class={`feed-vote-btn btn btn-sm ${isVoted ? 'btn-warning' : 'btn-outline-warning'}`}
+                    data-project-id={p.id}
+                  >
+                    <i class={`bi ${isVoted ? 'bi-star-fill' : 'bi-star'} me-1`}></i>
+                    <span class="feed-vote-count">{p.stars || 0}</span>
+                  </button>
+                ) : (
+                  <a
+                    href="/api/auth/github"
+                    class="btn btn-sm btn-outline-warning"
+                    title="Inicia sesión para votar"
+                  >
+                    <i class="bi bi-star me-1"></i> {p.stars || 0}
+                  </a>
+                )}
+              </div>
+            </div>
+          );
+        })
+      )}
     </div>
 
-    <!-- SIDEBAR DERECHO -->
-    <div class="col-12 col-lg-3">
-      <div class="sticky-top" style="top: 80px;">
-        
+    <div class="col-12 col-lg-3 order-2 order-lg-3">
+      <div class="sticky-top" style="top: 80px; z-index: 10;">
+
         <div class="card p-4 mb-4">
+          <h6 class="text-primary fw-bold mb-3">
+            <i class="bi bi-activity me-1"></i> Qué está pasando
+          </h6>
+          {actividad.length === 0 ? (
+            <p class="text-muted small mb-0">Sin actividad reciente todavía.</p>
+          ) : (
+            <div class="d-flex flex-column gap-3">
+              {actividad.map(a => (
+                <a href={a.link} class="d-flex align-items-start gap-2 text-decoration-none small">
+                  <i class={`bi ${a.icon} text-${a.color} mt-1 flex-shrink-0`}></i>
+                  <span class="text-light" style="min-width: 0;">
+                    {a.text}
+                    <span class="text-muted d-block" style="font-size: 0.7rem;">
+                      {timeAgo(a.date)}
+                    </span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+          <a href="/actividad" class="btn btn-outline-light btn-sm w-100 mt-3">
+            Ver toda la actividad
+          </a>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h6 class="text-warning fw-bold mb-3">
+            <i class="bi bi-star-fill me-1"></i> Top Builders
+          </h6>
+          {buildersDestacados.length === 0 ? (
+            <p class="text-muted small mb-0">El admin aún no ha destacado a nadie.</p>
+          ) : (
+            <div class="d-flex flex-nowrap flex-lg-column gap-3 overflow-auto pb-2 pb-lg-0">
+              {buildersDestacados.map(b => (
+                <a
+                  href={`/u/${b.username}`}
+                  class="d-flex flex-column flex-lg-row align-items-center gap-2 text-decoration-none flex-shrink-0"
+                  style="min-width: 80px;"
+                >
+                  <img
+                    src={b.avatar_url || `https://github.com/${b.username}.png`}
+                    class="rounded-circle"
+                    style="width: 48px; height: 48px; object-fit: cover;"
+                  />
+                  <span class="text-light small fw-bold text-truncate" style="max-width: 100px;">
+                    @{b.username}
+                  </span>
+                </a>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div class="card p-4">
           <h6 class="text-muted fw-bold mb-3">Comunidad en números</h6>
           <div class="d-flex justify-content-between mb-2">
             <span class="text-light"><i class="bi bi-box-seam me-2"></i>Proyectos</span>
@@ -119,26 +225,50 @@ const totalUsuarios = stats[0]?.u_count || 0;
           </div>
         </div>
 
-        <div class="card p-4">
-          <h6 class="text-warning fw-bold mb-3"><i class="bi bi-star-fill me-1"></i> Top Builders</h6>
-          {buildersDestacados.length === 0 ? (
-            <p class="text-muted small">El admin aún no ha destacado a nadie.</p>
-          ) : (
-            <div class="d-flex flex-column gap-3">
-              {buildersDestacados.map(b => (
-                <a href={`/u/${b.username}`} class="d-flex align-items-center gap-2 text-decoration-none">
-                  <img src={b.avatar_url || `https://github.com/${b.username}.png`} class="rounded-circle" style="width: 36px; height: 36px;" />
-                  <div>
-                    <div class="text-light small fw-bold">@{b.username}</div>
-                  </div>
-                </a>
-              ))}
-            </div>
-          )}
-        </div>
-
       </div>
     </div>
 
   </div>
+
+  <script>
+    document.querySelectorAll('.feed-vote-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const pid = btn.dataset.projectId;
+        btn.disabled = true;
+        try {
+          const body = new URLSearchParams({ project_id: pid });
+          const res = await fetch('/api/projects/vote', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            body: body.toString()
+          });
+          const data = await res.json();
+          if (data.success) {
+            btn.querySelector('.feed-vote-count').textContent = data.stars;
+            const icon = btn.querySelector('i');
+            if (data.voted) {
+              btn.classList.remove('btn-outline-warning');
+              btn.classList.add('btn-warning');
+              icon.classList.remove('bi-star');
+              icon.classList.add('bi-star-fill');
+            } else {
+              btn.classList.remove('btn-warning');
+              btn.classList.add('btn-outline-warning');
+              icon.classList.remove('bi-star-fill');
+              icon.classList.add('bi-star');
+            }
+          } else if (data.error === 'not_authenticated') {
+            window.location.href = '/api/auth/github';
+          }
+        } catch (err) {
+          console.error('Error votando:', err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
 </Layout>

@@ -6,17 +6,14 @@ const cookie = Astro.cookies.get("session");
 if (!cookie) return Astro.redirect("/");
 const session = cookie.json();
 
-// Datos del usuario (para avatar y fecha de registro)
 const userRows = await queryDatabase("SELECT * FROM users WHERE id = ?", [session.id]);
 const user = userRows[0] || { username: session.username, avatar_url: null, created_at: new Date().toISOString() };
 
-// Proyectos del usuario (todos, con su estado)
 const proyectos = await queryDatabase(
   "SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC", 
   [session.id]
 ) || [];
 
-// Insignias del usuario
 const insignias = await queryDatabase(
   `SELECT b.* FROM badges b 
    JOIN user_badges ub ON b.id = ub.badge_id 
@@ -24,14 +21,62 @@ const insignias = await queryDatabase(
   [session.id]
 ) || [];
 
-// Estadísticas rápidas
 const totalAprobados = proyectos.filter(p => p.status === 'approved').length;
 const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
+
+const success = Astro.url.searchParams.get("success");
+const error = Astro.url.searchParams.get("error");
+const verified = Astro.url.searchParams.get("verified");
+
+const errorMessages = {
+  missing_fields: "Faltan campos obligatorios. Todos los campos son requeridos.",
+  invalid_url: "La URL debe ser de GitHub, con formato https://github.com/usuario/repo.",
+  repo_not_found: "No encontramos ese repositorio en GitHub. Verifica la URL y que el repo sea público.",
+  save_failed: "No se pudo guardar el proyecto. Intenta de nuevo.",
+  delete_failed: "No se pudo eliminar el proyecto. Intenta de nuevo.",
+};
+const errorMsg = error ? (errorMessages[error] || "Algo salió mal. Intenta de nuevo.") : null;
+
+function statusLabel(status) {
+  if (status === 'pending') return 'Pendiente';
+  if (status === 'approved') return 'Aprobado';
+  if (status === 'rejected') return 'Rechazado';
+  return status;
+}
 ---
 <Layout title="Mi Dashboard">
   <div class="py-3">
-    
-    <!-- CABECERA DE PERFIL (pública + controles) -->
+
+    {success === 'published' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i>
+        <strong>¡Proyecto enviado!</strong> Está en revisión por el equipo.
+        {verified === '0' && (
+          <span class="d-block mt-2 small">
+            <i class="bi bi-exclamation-triangle-fill me-1 text-warning"></i>
+            No encontramos un archivo <code>AI.md</code> válido en tu repositorio.
+            Puedes agregarlo y editar tu proyecto después para re-verificarlo.
+          </span>
+        )}
+      </div>
+    )}
+    {success === 'edited' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i> ¡Proyecto actualizado!
+      </div>
+    )}
+    {success === 'deleted' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-trash-fill me-2"></i> Proyecto eliminado.
+      </div>
+    )}
+    {errorMsg && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> {errorMsg}
+      </div>
+    )}
+
+    <!-- CABECERA DE PERFIL -->
     <div class="card p-4 mb-4 border-primary">
       <div class="d-flex flex-column flex-md-row align-items-center gap-4">
         <img 
@@ -92,7 +137,16 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
       <div class="col-12 col-lg-5">
         <div class="card p-4">
           <h2 class="h5 text-white mb-3"><i class="bi bi-cloud-arrow-up me-2"></i>Publicar Proyecto</h2>
-          <form action="/api/projects" method="POST">
+
+          <div class="alert alert-info bg-info bg-opacity-10 border-info small mb-3">
+            <i class="bi bi-info-circle me-2"></i>
+            ¿No sabes qué es el <code>AI.md</code>? 
+            <a href="/docs/ai-md" class="text-info fw-bold text-decoration-none">Lee la guía</a>.
+          </div>
+
+          <div id="form-error" class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger py-2 px-3 small" style="display: none;"></div>
+
+          <form id="publish-form" action="/api/projects" method="POST">
             <div class="mb-3">
               <label class="form-label text-muted small">Título del proyecto</label>
               <input type="text" name="title" class="form-control bg-dark text-white border-secondary" required />
@@ -104,14 +158,37 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
             <div class="mb-3">
               <label class="form-label text-muted small">URL del Repositorio (GitHub)</label>
               <input type="url" name="repo_url" class="form-control bg-dark text-white border-secondary" placeholder="https://github.com/tu-usuario/repo" required />
+              <div class="form-text text-muted small">
+                Tu repo debe ser público y tener un archivo <code>AI.md</code> en la raíz.
+              </div>
             </div>
             <div class="mb-3">
-              <label class="form-label text-muted small">Modelo GLM utilizado</label>
-              <select name="glm_model" class="form-select bg-dark text-white border-secondary" required>
-                <option value="GLM-4.7-Flash">GLM-4.7-Flash</option>
-                <option value="GLM-5.2">GLM-5.2</option>
-                <option value="GLM-4.6">GLM-4.6</option>
-              </select>
+              <label class="form-label text-muted small">Modelo de IA utilizado</label>
+              <input 
+                type="text" 
+                name="glm_model" 
+                list="model-suggestions" 
+                class="form-control bg-dark text-white border-secondary" 
+                placeholder="Ej: GPT-4o, Claude 3.5, Gemini 2.0, Llama 3.3..." 
+                required 
+              />
+              <datalist id="model-suggestions">
+                <option value="GPT-4o"></option>
+                <option value="GPT-4o mini"></option>
+                <option value="Claude 3.5 Sonnet"></option>
+                <option value="Claude 3.7 Sonnet"></option>
+                <option value="Gemini 2.0 Flash"></option>
+                <option value="Gemini 2.5 Pro"></option>
+                <option value="Llama 3.3 70B"></option>
+                <option value="DeepSeek V3"></option>
+                <option value="Qwen 2.5"></option>
+                <option value="Mistral Large"></option>
+                <option value="GLM-4.7-Flash"></option>
+                <option value="GLM-5.2"></option>
+              </datalist>
+              <div class="form-text text-muted small">
+                Puedes escribir cualquier modelo: GPT, Claude, Gemini, Llama, DeepSeek, GLM, etc.
+              </div>
             </div>
             <button type="submit" class="btn btn-primary w-100">Enviar a revisión</button>
           </form>
@@ -128,10 +205,10 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
             <div class="d-flex flex-column gap-3">
               {proyectos.map((p) => (
                 <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
-                  <div class="d-flex justify-content-between align-items-start">
+                  <div class="d-flex justify-content-between align-items-start gap-2">
                     <h3 class="h6 text-white mb-1">{p.title}</h3>
                     <span class={`badge ${p.status === 'pending' ? 'bg-warning text-dark' : p.status === 'approved' ? 'bg-success' : 'bg-danger'}`}>
-                      {p.status}
+                      {statusLabel(p.status)}
                     </span>
                   </div>
                   <p class="small text-muted mb-2">{p.description}</p>
@@ -139,14 +216,9 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
                     <span><i class="bi bi-cpu me-1"></i> {p.glm_model}</span>
                     <span class="text-warning"><i class="bi bi-star-fill me-1"></i> {p.stars || 0}</span>
                     {p.glm_md_verified ? (
-                      <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i> GLM.md Verificado</span>
+                      <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i> AI.md Verificado</span>
                     ) : (
-                      <span class="text-danger"><i class="bi bi-x-circle me-1"></i> GLM.md Sin verificar</span>
-                    )}
-                    {p.status === 'approved' && (
-                      <a href={`/proyectos/${p.id}`} class="text-primary text-decoration-none ms-auto">
-                        Ver público <i class="bi bi-arrow-right"></i>
-                      </a>
+                      <span class="text-danger"><i class="bi bi-x-circle me-1"></i> AI.md Sin verificar</span>
                     )}
                   </div>
                   {p.rejection_reason && (
@@ -154,6 +226,27 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
                       <i class="bi bi-info-circle me-1"></i> Motivo del rechazo: {p.rejection_reason}
                     </div>
                   )}
+                  <div class="d-flex gap-2 mt-3 pt-3 border-top border-secondary border-opacity-25 flex-wrap">
+                    <a href={`/dashboard/editar/${p.id}`} class="btn btn-outline-primary btn-sm">
+                      <i class="bi bi-pencil me-1"></i> Editar
+                    </a>
+                    <form 
+                      action="/api/projects/delete" 
+                      method="POST" 
+                      class="d-inline"
+                      onsubmit="return confirm('¿Borrar este proyecto? Esta acción no se puede deshacer.');"
+                    >
+                      <input type="hidden" name="project_id" value={p.id} />
+                      <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="bi bi-trash me-1"></i> Borrar
+                      </button>
+                    </form>
+                    {p.status === 'approved' && (
+                      <a href={`/proyectos/${p.id}`} class="btn btn-outline-light btn-sm ms-auto">
+                        Ver público <i class="bi bi-arrow-right ms-1"></i>
+                      </a>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -161,6 +254,35 @@ const totalEstrellas = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
         </div>
       </div>
     </div>
-
   </div>
+
+  <script>
+    const form = document.getElementById('publish-form');
+    const errorBox = document.getElementById('form-error');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        const title = form.querySelector('input[name="title"]').value.trim();
+        const description = form.querySelector('textarea[name="description"]').value.trim();
+        const repoUrl = form.querySelector('input[name="repo_url"]').value.trim();
+        
+        let error = null;
+        if (!title) error = "El título es requerido.";
+        else if (title.length < 3) error = "El título debe tener al menos 3 caracteres.";
+        else if (!description) error = "La descripción es requerida.";
+        else if (description.length < 10) error = "La descripción debe tener al menos 10 caracteres.";
+        else if (!repoUrl.match(/^https:\/\/github\.com\/[^\/]+\/[^\/]+/)) {
+          error = "La URL debe ser de GitHub, con formato https://github.com/usuario/repo";
+        }
+        
+        if (error) {
+          e.preventDefault();
+          errorBox.textContent = error;
+          errorBox.style.display = 'block';
+          errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+          errorBox.style.display = 'none';
+        }
+      });
+    }
+  </script>
 </Layout>

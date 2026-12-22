@@ -1,0 +1,156 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+<Layout title="Guía AI.md | Comunidad IA">
+  <div class="py-4">
+    <div class="mb-4">
+      <a href="/dashboard" class="text-muted text-decoration-none">
+        <i class="bi bi-arrow-left me-1"></i> Volver al dashboard
+      </a>
+    </div>
+
+    <h1 class="display-5 fw-bold text-white mb-2">
+      <i class="bi bi-file-earmark-code text-primary me-2"></i>
+      Guía del archivo AI.md
+    </h1>
+    <p class="text-muted lead mb-5">
+      El AI.md es la prueba de que tu proyecto se hizo de verdad con inteligencia artificial. Es la clave para que tu proyecto sea verificado en la comunidad.
+    </p>
+
+    <div class="row g-4">
+      <div class="col-12 col-lg-8">
+
+        <div class="card p-4 mb-4">
+          <h2 class="h4 text-white mb-3">¿Qué es?</h2>
+          <p class="text-muted">
+            El <code>AI.md</code> es un archivo Markdown que debes colocar en la <strong>raíz de tu repositorio de GitHub</strong>. Explica qué hiciste, qué modelo de IA usaste (GPT, Claude, Gemini, Llama, DeepSeek, GLM, el que sea), qué prompts le diste, qué generó la IA y qué modificaste a mano. Es la forma en que la comunidad verifica que tu proyecto es auténtico.
+          </p>
+          <p class="text-muted mb-0">
+            Cuando publicas un proyecto en la plataforma, el sistema lee automáticamente tu <code>AI.md</code> desde el repositorio y lo marca como <strong>Verificado</strong> si cumple con los requisitos.
+          </p>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h2 class="h4 text-white mb-3">¿Dónde va?</h2>
+          <p class="text-muted">
+            En la <strong>raíz</strong> de tu repositorio, al mismo nivel que tu <code>README.md</code> o tu <code>package.json</code>:
+          </p>
+          <pre class="text-light p-3 rounded" style="background: #0d1117; border: 1px solid #30363d; font-family: monospace; font-size: 0.85rem;">mi-proyecto/
+├── AI.md          ← Aquí
+├── README.md
+├── package.json
+└── src/
+    └── ...</pre>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h2 class="h4 text-white mb-3">Plantilla para copiar</h2>
+          <p class="text-muted mb-3">Copia este bloque completo a tu <code>AI.md</code> y rellénalo con tu información:</p>
+          <pre class="text-light p-3 rounded" style="background: #0d1117; border: 1px solid #30363d; font-family: monospace; font-size: 0.82rem; white-space: pre-wrap;">---
+modelo: GPT-4o
+herramientas: [Cursor, Claude Code]
+contexto_tokens: 128000
+cambios_manuales: 25%
+fecha: 2026-12-20
+---
+
+## ¿Qué construí?
+[Describe qué hace tu proyecto y para quién es]
+
+## Prompt principal que usé:
+[Pega aquí el prompt más importante que le diste a la IA]
+
+## Qué generó la IA tal cual
+[Cuenta qué partes del código salieron directas del modelo]
+
+## Qué modifiqué a mano y por qué
+[Lo que ajustaste o reescribiste por tu cuenta]
+
+## Qué aprendí
+[Lecciones sobre el uso de IA, sobre tu dominio, etc.]</pre>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h2 class="h4 text-white mb-3">Campos del frontmatter</h2>
+          <div class="table-responsive">
+            <table class="table table-dark table-sm mb-0">
+              <thead>
+                <tr>
+                  <th>Campo</th>
+                  <th>Requerido</th>
+                  <th>Descripción</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>modelo</code></td>
+                  <td><span class="badge bg-danger">Sí</span></td>
+                  <td>Nombre del modelo que usaste (GPT-4o, Claude 3.5, Gemini 2.0, Llama 3.3, GLM-4.7, DeepSeek V3, etc.)</td>
+                </tr>
+                <tr>
+                  <td><code>herramientas</code></td>
+                  <td><span class="badge bg-danger">Sí</span></td>
+                  <td>Lista: Cursor, Claude Code, ZCode, OpenCode, Copilot, Windsurf, etc.</td>
+                </tr>
+                <tr>
+                  <td><code>contexto_tokens</code></td>
+                  <td><span class="badge bg-secondary">Opcional</span></td>
+                  <td>Tokens de contexto usados</td>
+                </tr>
+                <tr>
+                  <td><code>cambios_manuales</code></td>
+                  <td><span class="badge bg-danger">Sí</span></td>
+                  <td>Porcentaje de código ajustado a mano</td>
+                </tr>
+                <tr>
+                  <td><code>fecha</code></td>
+                  <td><span class="badge bg-secondary">Opcional</span></td>
+                  <td>Fecha en formato YYYY-MM-DD</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h2 class="h4 text-white mb-3">¿Y si ya tenía un GLM.md?</h2>
+          <p class="text-muted mb-0">
+            Seguimos aceptando archivos llamados <code>GLM.md</code> como fallback si no encuentras <code>AI.md</code>. Pero te recomendamos renombrarlo a <code>AI.md</code> para que tu proyecto refleje que puede usar cualquier modelo.
+          </p>
+        </div>
+
+      </div>
+
+      <div class="col-12 col-lg-4">
+        <div class="card p-4 mb-4 border-success">
+          <h3 class="h5 text-success mb-3"><i class="bi bi-patch-check-fill me-2"></i>¿Por qué importa?</h3>
+          <ul class="text-muted small mb-0 ps-3">
+            <li class="mb-2">Sin AI.md tu proyecto se marca como <strong>Sin verificar</strong></li>
+            <li class="mb-2">Con AI.md válido ganas la insignia <strong>Verificado</strong></li>
+            <li class="mb-2">Si mencionas herramientas de agentes (Cursor, Claude Code, ZCode, OpenCode…) ganas <strong>Agente Autónomo</strong></li>
+            <li class="mb-2">Si declaras <code>cambios_manuales</code> ≤ 20%, ganas <strong>Artesano</strong></li>
+            <li>Es la prueba pública de que <strong>con IA también se puede</strong></li>
+          </ul>
+        </div>
+
+        <div class="card p-4 mb-4">
+          <h3 class="h5 text-white mb-3">Consejos</h3>
+          <ul class="text-muted small mb-0 ps-3">
+            <li class="mb-2">Sé honesto en <code>cambios_manuales</code> — un valor aproximado sirve</li>
+            <li class="mb-2">Son obligatorios: <code>modelo</code>, <code>herramientas</code>, <code>cambios_manuales</code></li>
+            <li class="mb-2">Si tu rama principal es <code>master</code> en vez de <code>main</code>, igual lo detectamos</li>
+            <li>Si editas tu proyecto o cambias el repo, se re-verifica automáticamente</li>
+          </ul>
+        </div>
+
+        <div class="card p-4">
+          <h3 class="h5 text-white mb-3">¿Listo?</h3>
+          <p class="text-muted small">Ahora que sabes cómo hacerlo, publica tu proyecto:</p>
+          <a href="/dashboard" class="btn btn-primary w-100">
+            <i class="bi bi-cloud-arrow-up me-2"></i>Publicar mi proyecto
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</Layout>

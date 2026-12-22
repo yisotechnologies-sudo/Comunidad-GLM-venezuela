@@ -1,0 +1,52 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getRecentActivity } from '../lib/activity';
+import { timeAgo } from '../lib/time';
+
+const actividad = await getRecentActivity(30);
+---
+<Layout title="Actividad | Comunidad IA">
+  <div class="py-4">
+    <h1 class="display-6 fw-bold mb-2 text-white">
+      <i class="bi bi-activity text-primary me-2"></i>Qué está pasando
+    </h1>
+    <p class="text-muted mb-5">
+      Registro de acciones de administración: aprobaciones, insignias, retos y más.
+    </p>
+
+    {actividad.length === 0 ? (
+      <div class="alert alert-dark text-center py-5">
+        <i class="bi bi-activity fs-1 d-block mb-3 text-muted"></i>
+        <h4 class="text-white">Sin actividad todavía</h4>
+        <p class="text-muted mb-0">Cuando el admin apruebe proyectos o cree retos, todo aparecerá aquí.</p>
+      </div>
+    ) : (
+      <div class="row">
+        <div class="col-12 col-lg-8">
+          <div class="card p-0 overflow-hidden">
+            {actividad.map((a, i) => (
+              <a
+                href={a.link}
+                class={`d-flex align-items-start gap-3 p-3 text-decoration-none ${i < actividad.length - 1 ? 'border-bottom border-secondary border-opacity-25' : ''}`}
+              >
+                <div
+                  class={`flex-shrink-0 rounded-circle bg-${a.color} bg-opacity-10 d-flex align-items-center justify-content-center`}
+                  style="width: 44px; height: 44px;"
+                >
+                  <i class={`bi ${a.icon} text-${a.color} fs-5`}></i>
+                </div>
+                <div class="flex-grow-1" style="min-width: 0;">
+                  <div class="text-light">{a.text}</div>
+                  <div class="text-muted small mt-1">
+                    <i class="bi bi-clock me-1"></i>{timeAgo(a.date)}
+                  </div>
+                </div>
+                <i class="bi bi-arrow-right text-muted align-self-center"></i>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+</Layout>

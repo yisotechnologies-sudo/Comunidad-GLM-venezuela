@@ -9,10 +9,14 @@ export const POST = async ({ request, cookies, redirect }) => {
   const challengeId = formData.get("challenge_id");
   const projectId = formData.get("project_id");
 
+  if (!challengeId || !projectId) {
+    return redirect("/retos?error=missing");
+  }
+
   try {
     const chRows = await queryDatabase("SELECT status FROM challenges WHERE id = ?", [challengeId]);
     if (!chRows[0] || chRows[0].status !== 'active') {
-      return new Response("El reto no está activo", { status: 400 });
+      return redirect(`/retos/${challengeId}?error=challenge_not_active`);
     }
 
     const pRows = await queryDatabase(
@@ -20,7 +24,7 @@ export const POST = async ({ request, cookies, redirect }) => {
       [projectId, session.id]
     );
     if (!pRows[0]) {
-      return new Response("Proyecto no elegible", { status: 400 });
+      return redirect(`/retos/${challengeId}?error=project_not_eligible`);
     }
 
     const existing = await queryDatabase(
@@ -28,7 +32,7 @@ export const POST = async ({ request, cookies, redirect }) => {
       [challengeId, projectId]
     );
     if (existing && existing.length > 0) {
-      return redirect(`/retos/${challengeId}`);
+      return redirect(`/retos/${challengeId}?error=already_submitted`);
     }
 
     const now = new Date().toISOString();
@@ -38,8 +42,8 @@ export const POST = async ({ request, cookies, redirect }) => {
     );
   } catch (error) {
     console.error("Error al inscribir:", error);
-    return new Response("Error interno", { status: 500 });
+    return redirect(`/retos/${challengeId}?error=save_failed`);
   }
 
-  return redirect(`/retos/${challengeId}`);
+  return redirect(`/retos/${challengeId}?success=submitted`);
 };

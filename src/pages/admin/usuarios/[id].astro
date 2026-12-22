@@ -10,25 +10,42 @@ if (!session.is_admin) return Astro.redirect("/");
 
 const { id } = Astro.params;
 
-// 1. Datos del usuario
 const userResult = await queryDatabase("SELECT * FROM users WHERE id = ?", [id]);
 const user = userResult[0];
 if (!user) return Astro.redirect("/admin/usuarios");
 
-// 2. Todos los proyectos del usuario
 const proyectos = await queryDatabase("SELECT * FROM projects WHERE user_id = ? ORDER BY created_at DESC", [id]) || [];
-
-// 3. Insignias que YA tiene el usuario
 const userBadges = await queryDatabase(
   "SELECT b.* FROM badges b JOIN user_badges ub ON b.id = ub.badge_id WHERE ub.user_id = ?", 
   [id]
 ) || [];
-
-// 4. Todas las insignias disponibles (para el select)
 const allBadges = await queryDatabase("SELECT * FROM badges") || [];
 
-// 5. Calcular total de estrellas
 const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
+
+const success = Astro.url.searchParams.get("success");
+const error = Astro.url.searchParams.get("error");
+
+const successMessages = {
+  badge_given: "Insignia otorgada.",
+  badge_removed: "Insignia quitada.",
+  builder_featured: "Usuario destacado como Top Builder.",
+  builder_unfeatured: "Usuario quitado de Top Builders.",
+  project_deleted: "Proyecto eliminado.",
+};
+const errorMessages = {
+  badge_already_given: "El usuario ya tiene esa insignia.",
+  internal: "Algo salió mal.",
+};
+const successMsg = success ? successMessages[success] : null;
+const errorMsg = error ? errorMessages[error] || "Algo salió mal." : null;
+
+function statusLabel(status) {
+  if (status === 'pending') return 'Pendiente';
+  if (status === 'approved') return 'Aprobado';
+  if (status === 'rejected') return 'Rechazado';
+  return status;
+}
 ---
 <Layout title={`Perfil de ${user.username}`}>
   <div class="py-4">
@@ -37,8 +54,18 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
     </div>
     <AdminNav />
 
+    {successMsg && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i> {successMsg}
+      </div>
+    )}
+    {errorMsg && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> {errorMsg}
+      </div>
+    )}
+
     <div class="row g-4 mt-2">
-      <!-- Columna Izquierda: Info del Usuario -->
       <div class="col-12 col-lg-4">
         <div class="card p-4 text-center border-primary">
           <img src={user.avatar_url} class="rounded-circle mx-auto mb-3 border border-3 border-primary" style="width: 120px;" />
@@ -61,7 +88,6 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
           </a>
         </div>
 
-        <!-- Otorgar Insignias -->
         <div class="card p-4 mt-4">
           <h3 class="h5 text-white mb-3">Otorgar Insignia</h3>
           <form action="/api/admin/action" method="POST" class="d-flex gap-2">
@@ -77,10 +103,7 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
         </div>
       </div>
 
-      <!-- Columna Derecha: Insignias y Proyectos -->
       <div class="col-12 col-lg-8">
-        
-        <!-- Insignias del Usuario -->
         <div class="card p-4 mb-4">
           <h3 class="h5 text-white mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Insignias Obtenidas</h3>
           {userBadges.length === 0 ? (
@@ -91,7 +114,8 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
                 <div class="border border-secondary rounded p-2 d-flex align-items-center gap-2 bg-dark">
                   <i class={`bi ${b.icon} text-${b.color} fs-5 badge-anim-${b.animation}`}></i>
                   <span class={`text-${b.color} fw-bold small`}>{b.name}</span>
-                  <form action="/api/admin/action" method="POST" class="ms-2">
+                  <form action="/api/admin/action" method="POST" class="ms-2"
+                    onsubmit="return confirm('¿Quitar la insignia a este usuario?')">
                     <input type="hidden" name="action" value="remove_user_badge" />
                     <input type="hidden" name="user_id" value={user.id} />
                     <input type="hidden" name="badge_id" value={b.id} />
@@ -104,7 +128,6 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
           )}
         </div>
 
-        <!-- Proyectos del Usuario -->
         <div class="card p-4">
           <h3 class="h5 text-white mb-3"><i class="bi bi-folder-fill text-primary me-2"></i>Proyectos Subidos</h3>
           <div class="table-responsive">
@@ -118,13 +141,14 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
                     <tr>
                       <td><a href={`/proyectos/${p.id}`} target="_blank" class="text-white text-decoration-none">{p.title}</a></td>
                       <td class="text-warning"><i class="bi bi-star-fill"></i> {p.stars || 0}</td>
-                      <td><span class={`badge ${p.status === 'approved' ? 'bg-success' : p.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger'}`}>{p.status}</span></td>
+                      <td><span class={`badge ${p.status === 'approved' ? 'bg-success' : p.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger'}`}>{statusLabel(p.status)}</span></td>
                       <td>
-                        <form action="/api/admin/action" method="POST" class="d-inline">
+                        <form action="/api/admin/action" method="POST" class="d-inline"
+                          onsubmit="return confirm('¿Borrar este proyecto?')">
                           <input type="hidden" name="action" value="delete" />
                           <input type="hidden" name="project_id" value={p.id} />
                           <input type="hidden" name="redirect_to" value={`/admin/usuarios/${user.id}`} />
-                          <button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Borrar proyecto?')"><i class="bi bi-trash"></i></button>
+                          <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button>
                         </form>
                       </td>
                     </tr>
@@ -134,7 +158,6 @@ const totalStars = proyectos.reduce((acc, p) => acc + (p.stars || 0), 0);
             </table>
           </div>
         </div>
-
       </div>
     </div>
   </div>

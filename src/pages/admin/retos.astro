@@ -9,7 +9,6 @@ const session = cookie.json();
 if (!session.is_admin) return Astro.redirect("/");
 
 const retos = await queryDatabase("SELECT * FROM challenges ORDER BY created_at DESC") || [];
-const usuarios = await queryDatabase("SELECT username FROM users") || [];
 
 const submissionsByChallenge = {};
 for (const r of retos) {
@@ -25,11 +24,36 @@ for (const r of retos) {
     `, [r.id]) || [];
   }
 }
+
+const success = Astro.url.searchParams.get("success");
+const error = Astro.url.searchParams.get("error");
+
+const successMessages = {
+  challenge_created: "Reto creado y publicado.",
+  challenge_completed: "Reto finalizado. El ganador recibió su insignia automática.",
+};
+const errorMessages = {
+  no_submissions: "No se puede finalizar: no hay proyectos inscritos.",
+  internal: "Algo salió mal. Intenta de nuevo.",
+};
+const successMsg = success ? successMessages[success] : null;
+const errorMsg = error ? errorMessages[error] || "Algo salió mal." : null;
 ---
 <Layout title="Gestión de Retos">
   <div class="py-4">
     <h1 class="h2 fw-bold mb-4 text-white">Gestión de Retos</h1>
     <AdminNav />
+
+    {successMsg && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i> {successMsg}
+      </div>
+    )}
+    {errorMsg && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> {errorMsg}
+      </div>
+    )}
 
     <div class="row g-4 mt-2">
       <div class="col-12 col-lg-4">
@@ -39,10 +63,19 @@ for (const r of retos) {
             <input type="hidden" name="action" value="create_challenge" />
             <input type="hidden" name="redirect_to" value="/admin/retos" />
             <div class="mb-3">
+              <label class="form-label text-muted small">Título</label>
               <input type="text" name="challenge_title" class="form-control bg-dark text-white border-secondary" placeholder="Título" required>
             </div>
             <div class="mb-3">
+              <label class="form-label text-muted small">Descripción</label>
               <textarea name="challenge_desc" class="form-control bg-dark text-white border-secondary" rows="3" placeholder="Descripción" required></textarea>
+            </div>
+            <div class="mb-3">
+              <label class="form-label text-muted small">Fecha límite (opcional)</label>
+              <input type="datetime-local" name="challenge_ends_at" class="form-control bg-dark text-white border-secondary">
+              <div class="form-text text-muted small">
+                Si lo dejas vacío, el reto queda abierto sin fecha.
+              </div>
             </div>
             <button type="submit" class="btn btn-primary w-100">Publicar Reto</button>
           </form>
@@ -52,65 +85,83 @@ for (const r of retos) {
       <div class="col-12 col-lg-8">
         <div class="card p-4">
           <h2 class="h5 text-white mb-3">Historial de Retos</h2>
-          <div class="d-flex flex-column gap-3">
-            {retos.map(r => {
-              const subs = submissionsByChallenge[r.id] || [];
-              return (
-                <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
-                  <div class="d-flex justify-content-between mb-2">
-                    <h3 class="h6 text-white mb-0">{r.title}</h3>
-                    <span class={`badge ${r.status === 'active' ? 'bg-primary' : 'bg-success'}`}>{r.status}</span>
+          {retos.length === 0 ? (
+            <div class="alert alert-dark text-center py-4 mb-0">
+              No hay retos todavía. Crea el primero desde el formulario.
+            </div>
+          ) : (
+            <div class="d-flex flex-column gap-3">
+              {retos.map(r => {
+                const subs = submissionsByChallenge[r.id] || [];
+                const uniqueUsernames = [...new Set(subs.map(s => s.username))];
+                const daysLeft = r.ends_at ? Math.ceil((new Date(r.ends_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+                return (
+                  <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
+                    <div class="d-flex justify-content-between mb-2 gap-2">
+                      <h3 class="h6 text-white mb-0">{r.title}</h3>
+                      <span class={`badge ${r.status === 'active' ? 'bg-primary' : 'bg-success'} text-nowrap`}>
+                        {r.status === 'active' ? 'Activo' : 'Concluido'}
+                      </span>
+                    </div>
+                    <p class="text-muted small mb-2">{r.description}</p>
+                    {r.status === 'active' && daysLeft !== null && (
+                      <p class="small mb-2 text-warning">
+                        <i class="bi bi-clock-history me-1"></i>
+                        {daysLeft > 0 ? `Cierra en ${daysLeft} día${daysLeft === 1 ? '' : 's'}` : 'Cerrado (pasó la fecha)'}
+                      </p>
+                    )}
+
+                    {r.status === 'active' ? (
+                      <>
+                        <h4 class="small text-muted fw-bold mb-2">Inscripciones ({subs.length})</h4>
+                        {subs.length === 0 ? (
+                          <p class="small text-muted fst-italic mb-3">Aún no hay inscripciones.</p>
+                        ) : (
+                          <ul class="list-unstyled mb-3">
+                            {subs.map(s => (
+                              <li class="d-flex justify-content-between align-items-center small py-1 border-bottom border-secondary border-opacity-25">
+                                <span class="text-light">{s.title} <span class="text-muted">por @{s.username}</span></span>
+                                <span class="text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{s.vote_count}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {subs.length > 0 && (
+                          <form action="/api/admin/action" method="POST" class="d-flex gap-2 mb-2">
+                            <input type="hidden" name="action" value="auto_finalize_challenge" />
+                            <input type="hidden" name="challenge_id" value={r.id} />
+                            <input type="hidden" name="redirect_to" value="/admin/retos" />
+                            <button type="submit" class="btn btn-warning btn-sm w-100" onclick="return confirm('¿Finalizar con el más votado?')">
+                              <i class="bi bi-trophy-fill me-1"></i> Finalizar con el más votado (@{subs[0].username})
+                            </button>
+                          </form>
+                        )}
+
+                        {uniqueUsernames.length > 0 && (
+                          <details>
+                            <summary class="text-muted small">Elegir ganador manualmente</summary>
+                            <form action="/api/admin/action" method="POST" class="d-flex gap-2 mt-2 flex-wrap">
+                              <input type="hidden" name="action" value="complete_challenge" />
+                              <input type="hidden" name="challenge_id" value={r.id} />
+                              <input type="hidden" name="redirect_to" value="/admin/retos" />
+                              <select name="winner_username" class="form-select bg-dark text-white border-secondary form-select-sm" required style="flex: 1; min-width: 150px;">
+                                <option value="">Seleccionar ganador...</option>
+                                {uniqueUsernames.map(u => <option value={u}>@{u}</option>)}
+                              </select>
+                              <button type="submit" class="btn btn-outline-warning btn-sm text-nowrap">Finalizar</button>
+                            </form>
+                          </details>
+                        )}
+                      </>
+                    ) : (
+                      <div class="text-success small fw-bold"><i class="bi bi-trophy-fill me-1"></i> Ganador: @{r.winner_username}</div>
+                    )}
                   </div>
-                  <p class="text-muted small mb-3">{r.description}</p>
-
-                  {r.status === 'active' ? (
-                    <>
-                      <h4 class="small text-muted fw-bold mb-2">Inscripciones ({subs.length})</h4>
-                      {subs.length === 0 ? (
-                        <p class="small text-muted fst-italic mb-3">Aún no hay inscripciones.</p>
-                      ) : (
-                        <ul class="list-unstyled mb-3">
-                          {subs.map(s => (
-                            <li class="d-flex justify-content-between align-items-center small py-1 border-bottom border-secondary border-opacity-25">
-                              <span class="text-light">{s.title} <span class="text-muted">por @{s.username}</span></span>
-                              <span class="text-warning fw-bold"><i class="bi bi-star-fill me-1"></i>{s.vote_count}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-
-                      {subs.length > 0 && (
-                        <form action="/api/admin/action" method="POST" class="d-flex gap-2 mb-2">
-                          <input type="hidden" name="action" value="auto_finalize_challenge" />
-                          <input type="hidden" name="challenge_id" value={r.id} />
-                          <input type="hidden" name="redirect_to" value="/admin/retos" />
-                          <button type="submit" class="btn btn-warning btn-sm w-100" onclick="return confirm('¿Finalizar con el más votado?')">
-                            <i class="bi bi-trophy-fill me-1"></i> Finalizar con el más votado (@{subs[0].username})
-                          </button>
-                        </form>
-                      )}
-
-                      <details>
-                        <summary class="text-muted small">Elegir ganador manualmente</summary>
-                        <form action="/api/admin/action" method="POST" class="d-flex gap-2 mt-2">
-                          <input type="hidden" name="action" value="complete_challenge" />
-                          <input type="hidden" name="challenge_id" value={r.id} />
-                          <input type="hidden" name="redirect_to" value="/admin/retos" />
-                          <select name="winner_username" class="form-select bg-dark text-white border-secondary form-select-sm" required>
-                            <option value="">Seleccionar ganador...</option>
-                            {usuarios.map(u => <option value={u.username}>@{u.username}</option>)}
-                          </select>
-                          <button type="submit" class="btn btn-outline-warning btn-sm text-nowrap">Finalizar</button>
-                        </form>
-                      </details>
-                    </>
-                  ) : (
-                    <div class="text-success small fw-bold"><i class="bi bi-trophy-fill me-1"></i> Ganador: @{r.winner_username}</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

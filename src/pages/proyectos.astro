@@ -30,11 +30,10 @@ const proyectos = await queryDatabase(sql, params) || [];
 const modelosResult = await queryDatabase("SELECT DISTINCT glm_model FROM projects WHERE status = 'approved'") || [];
 const modelos = modelosResult.map(m => m.glm_model);
 ---
-<Layout title="Galería de Proyectos">
+<Layout title="Galería de Proyectos | Comunidad IA">
   <div class="py-4">
     <h1 class="display-6 fw-bold mb-4">Galería de Proyectos</h1>
 
-    <!-- Barra de Búsqueda y Filtros -->
     <div class="card p-3 mb-5">
       <form method="GET" action="/proyectos" class="row g-3 align-items-center">
         <div class="col-12 col-md-5">
@@ -46,7 +45,7 @@ const modelos = modelosResult.map(m => m.glm_model);
         
         <div class="col-12 col-md-3">
           <select name="modelo" class="form-select bg-dark text-white border-secondary">
-            <option value="">Todos los modelos GLM</option>
+            <option value="">Todos los modelos</option>
             {modelos.map(m => (
               <option value={m} selected={modelo === m}>{m}</option>
             ))}
@@ -66,7 +65,6 @@ const modelos = modelosResult.map(m => m.glm_model);
       </form>
     </div>
 
-    <!-- Resultados -->
     {proyectos.length === 0 ? (
       <div class="alert alert-dark text-center py-5">
         <i class="bi bi-search fs-1 d-block mb-3 text-muted"></i>
@@ -88,7 +86,6 @@ const modelos = modelosResult.map(m => m.glm_model);
               <p class="text-muted small flex-grow-1">{p.description}</p>
               
               <div class="mt-4 pt-3 border-top border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
-                <!-- AUTOR CLICKEABLE -->
                 <a href={`/u/${p.author_username}`} class="text-decoration-none text-muted small d-flex align-items-center gap-2">
                   <img 
                     src={p.author_avatar || `https://github.com/${p.author_username}.png`} 

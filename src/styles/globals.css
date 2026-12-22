@@ -116,3 +116,88 @@ body::after {
 .badge-anim-glow { animation: glow 2s infinite; }
 .badge-anim-bounce { animation: bounce 2s infinite; }
 .badge-anim-spin { animation: spin 3s linear infinite; }
+
+/* =========================================================================
+   AJUSTES DEL INFORME DE UX (Claude): active nav, touch targets, tablas
+   ========================================================================= */
+
+/* --- Navbar: sección activa --- */
+.navbar .nav-link.active {
+  color: #fff !important;
+  font-weight: 600;
+  background-color: rgba(37, 99, 235, 0.15);
+  border-radius: 6px;
+}
+
+/* --- Toques más grandes en móvil (44x44 min) --- */
+@media (max-width: 767.98px) {
+  .btn-sm {
+    min-height: 44px;
+    min-width: 44px;
+    padding-top: 0.55rem;
+    padding-bottom: 0.55rem;
+  }
+
+  .btn-close {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.85rem;
+  }
+
+  .navbar .nav-link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
+  }
+
+  .dropdown-item {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+
+  .page-link {
+    min-height: 44px;
+    min-width: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* --- Tablas admin como tarjetas en móvil --- */
+@media (max-width: 767.98px) {
+  .admin-table-mobile thead {
+    display: none;
+  }
+
+  .admin-table-mobile,
+  .admin-table-mobile tbody,
+  .admin-table-mobile tr,
+  .admin-table-mobile td {
+    display: block;
+    width: 100%;
+  }
+
+  .admin-table-mobile tr {
+    border: 1px solid #1c2733;
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    margin-bottom: 0.75rem;
+    background: #10161f;
+  }
+
+  .admin-table-mobile td {
+    border: none;
+    padding: 0.4rem 0;
+    text-align: left !important;
+  }
+
+  .admin-table-mobile td:last-child {
+    padding-top: 0.75rem;
+    margin-top: 0.35rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+  }
+}

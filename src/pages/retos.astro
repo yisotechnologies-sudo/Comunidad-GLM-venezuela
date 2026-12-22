@@ -7,33 +7,42 @@ const activos = await queryDatabase(
 ) || [];
 
 const concluidos = await queryDatabase(
-  "SELECT * FROM challenges WHERE status = 'completed' ORDER BY created_at DESC"
+  "SELECT * FROM challenges WHERE status = 'completed' ORDER BY COALESCE(completed_at, created_at) DESC"
 ) || [];
 ---
-<Layout title="Retos | Comunidad GLM">
+<Layout title="Retos | Comunidad IA">
   <div class="py-4">
     <h1 class="display-6 fw-bold mb-2 text-white">Retos de la Comunidad</h1>
-    <p class="text-muted mb-5">Inscribe tu proyecto, compite con otros devs y demuestra lo que puedes hacer con GLM.</p>
+    <p class="text-muted mb-5">Inscribe tu proyecto, compite con otros devs y demuestra lo que puedes hacer con IA.</p>
 
     <h2 class="h4 fw-bold text-white mb-3"><i class="bi bi-megaphone-fill text-primary me-2"></i>Retos Activos ({activos.length})</h2>
     {activos.length === 0 ? (
       <div class="alert alert-dark text-center py-4 mb-5">No hay retos activos por ahora. Vuelve pronto.</div>
     ) : (
       <div class="row g-4 mb-5">
-        {activos.map(r => (
-          <div class="col-12 col-md-6 col-lg-4">
-            <div class="card h-100 p-4 border-start border-4 border-primary d-flex flex-column">
-              <div class="d-flex justify-content-between align-items-start mb-2">
-                <h3 class="h5 text-white mb-0">{r.title}</h3>
-                <span class="badge bg-primary">Activo</span>
+        {activos.map(r => {
+          const daysLeft = r.ends_at ? Math.ceil((new Date(r.ends_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+          return (
+            <div class="col-12 col-md-6 col-lg-4">
+              <div class="card h-100 p-4 border-start border-4 border-primary d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
+                  <h3 class="h5 text-white mb-0">{r.title}</h3>
+                  <span class="badge bg-primary text-nowrap">Activo</span>
+                </div>
+                <p class="text-muted small flex-grow-1">{r.description}</p>
+                {daysLeft !== null && (
+                  <p class="small mb-2 text-warning">
+                    <i class="bi bi-clock-history me-1"></i>
+                    {daysLeft > 0 ? `Cierra en ${daysLeft} día${daysLeft === 1 ? '' : 's'}` : 'Cerrado'}
+                  </p>
+                )}
+                <a href={`/retos/${r.id}`} class="btn btn-primary btn-sm mt-3 w-100">
+                  Ver y participar <i class="bi bi-arrow-right ms-1"></i>
+                </a>
               </div>
-              <p class="text-muted small flex-grow-1">{r.description}</p>
-              <a href={`/retos/${r.id}`} class="btn btn-primary btn-sm mt-3 w-100">
-                Ver y participar <i class="bi bi-arrow-right ms-1"></i>
-              </a>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     )}
 

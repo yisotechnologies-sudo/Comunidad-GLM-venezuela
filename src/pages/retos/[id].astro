@@ -42,12 +42,39 @@ if (session && challenge.status === 'active') {
 }
 
 const isActive = challenge.status === 'active';
+const success = Astro.url.searchParams.get("success");
+const error = Astro.url.searchParams.get("error");
+
+const daysLeft = challenge.ends_at ? Math.ceil((new Date(challenge.ends_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
+const endsAtFormatted = challenge.ends_at ? new Date(challenge.ends_at).toLocaleDateString('es-VE', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+
+const errorMessages = {
+  challenge_not_active: "El reto ya no está activo.",
+  project_not_eligible: "Ese proyecto no es elegible para este reto.",
+  already_submitted: "Ya inscribiste ese proyecto en este reto.",
+  save_failed: "No se pudo guardar la inscripción.",
+  project_not_submitted: "Ese proyecto no está inscrito en este reto.",
+  own_project: "No puedes votar por tu propio proyecto.",
+  vote_failed: "No se pudo registrar el voto. Intenta de nuevo.",
+};
+const errorMsg = error ? (errorMessages[error] || "Algo salió mal.") : null;
 ---
 <Layout title={challenge.title}>
   <div class="py-4">
     <a href="/retos" class="text-muted text-decoration-none mb-4 d-inline-block">
       <i class="bi bi-arrow-left me-1"></i> Volver a retos
     </a>
+
+    {success === 'submitted' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i> ¡Proyecto inscrito! Ya puedes recibir votos.
+      </div>
+    )}
+    {errorMsg && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> {errorMsg}
+      </div>
+    )}
 
     <div class="card p-4 p-md-5 mb-4 border-start border-4 border-primary">
       <div class="d-flex justify-content-between align-items-start mb-3">
@@ -58,6 +85,16 @@ const isActive = challenge.status === 'active';
       </div>
       <h1 class="display-5 fw-bold text-white mb-2">{challenge.title}</h1>
       <p class="lead text-muted mb-0">{challenge.description}</p>
+
+      {isActive && daysLeft !== null && (
+        <div class="alert alert-warning bg-warning bg-opacity-10 border-warning mt-4 mb-0">
+          <i class="bi bi-clock-history me-2"></i>
+          {daysLeft > 0
+            ? `Este reto cierra en ${daysLeft} día${daysLeft === 1 ? '' : 's'} (${endsAtFormatted})`
+            : `Este reto pasó su fecha límite (${endsAtFormatted})`}
+        </div>
+      )}
+
       {!isActive && challenge.winner_username && (
         <div class="mt-4 pt-4 border-top border-secondary border-opacity-25">
           <span class="text-muted">Ganador:</span>{" "}
@@ -98,13 +135,13 @@ const isActive = challenge.status === 'active';
     {submissions.length === 0 ? (
       <div class="alert alert-dark text-center py-4">Aún no hay proyectos inscritos en este reto. ¡Sé el primero!</div>
     ) : (
-      <div class="row g-3">
+      <div class="row g-3" id="submissions-list">
         {submissions.map(s => {
           const isVotedByMe = myVoteProjectId === s.project_id;
           const canVote = isActive && session && session.id !== s.submitter_id;
           return (
-            <div class="col-12">
-              <div class={`card p-4 ${isVotedByMe ? 'border-warning' : ''}`}>
+            <div class="col-12" data-submission-card data-project-id={s.project_id} data-submitter-id={s.submitter_id}>
+              <div class={`card p-4 ${isVotedByMe ? 'border-warning' : ''}`} id={`card-${s.project_id}`}>
                 <div class="d-flex justify-content-between align-items-start mb-2 gap-3">
                   <div class="flex-grow-1">
                     <h3 class="h5 text-white mb-1">
@@ -120,17 +157,17 @@ const isActive = challenge.status === 'active';
                     </div>
                   </div>
                   <div class="text-end">
-                    <div class="fs-3 fw-bold text-warning"><i class="bi bi-star-fill me-1"></i>{s.vote_count}</div>
-                    <span class="text-muted small">{s.vote_count === 1 ? 'voto' : 'votos'}</span>
+                    <div class="fs-3 fw-bold text-warning"><i class="bi bi-star-fill me-1"></i><span data-vote-count>{s.vote_count}</span></div>
+                    <span class="text-muted small"><span data-vote-label>{s.vote_count === 1 ? 'voto' : 'votos'}</span></span>
                   </div>
                 </div>
                 {canVote && (
-                  <form action="/api/challenges/vote" method="POST" class="mt-3">
+                  <form class="vote-form mt-3" data-project-id={s.project_id}>
                     <input type="hidden" name="challenge_id" value={challenge.id} />
                     <input type="hidden" name="project_id" value={s.project_id} />
-                    <button type="submit" class={`btn btn-sm ${isVotedByMe ? 'btn-warning' : 'btn-outline-warning'}`}>
+                    <button type="submit" class={`btn btn-sm vote-btn ${isVotedByMe ? 'btn-warning' : 'btn-outline-warning'}`}>
                       <i class={`bi ${isVotedByMe ? 'bi-star-fill' : 'bi-star'} me-1`}></i>
-                      {isVotedByMe ? 'Quitar mi voto' : 'Votar por este proyecto'}
+                      <span class="vote-btn-text">{isVotedByMe ? 'Quitar mi voto' : 'Votar por este proyecto'}</span>
                     </button>
                   </form>
                 )}
@@ -144,4 +181,78 @@ const isActive = challenge.status === 'active';
       </div>
     )}
   </div>
+
+  <script>
+    const forms = document.querySelectorAll('.vote-form');
+    forms.forEach(form => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('.vote-btn');
+        btn.disabled = true;
+
+        try {
+          const body = new URLSearchParams(new FormData(form));
+          const res = await fetch('/api/challenges/vote', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            body: body.toString()
+          });
+          const data = await res.json();
+
+          if (!data.success) {
+            const msgs = {
+              own_project: 'No puedes votar por tu propio proyecto.',
+              challenge_not_active: 'El reto ya no está activo.',
+              not_authenticated: 'Necesitas iniciar sesión.'
+            };
+            alert(msgs[data.error] || 'No se pudo registrar tu voto.');
+            return;
+          }
+
+          const myVote = data.my_vote;
+          const votes = data.votes_by_project;
+
+          document.querySelectorAll('[data-submission-card]').forEach(card => {
+            const pid = parseInt(card.dataset.projectId, 10);
+            const countEl = card.querySelector('[data-vote-count]');
+            const labelEl = card.querySelector('[data-vote-label]');
+            const voteBtn = card.querySelector('.vote-btn');
+            const voteBtnText = card.querySelector('.vote-btn-text');
+            const cardInner = card.querySelector('.card');
+
+            if (countEl) {
+              const c = votes[pid] || 0;
+              countEl.textContent = c;
+              if (labelEl) labelEl.textContent = c === 1 ? 'voto' : 'votos';
+            }
+
+            if (voteBtn && voteBtnText) {
+              const isMyVote = myVote === pid;
+              if (isMyVote) {
+                voteBtn.classList.remove('btn-outline-warning');
+                voteBtn.classList.add('btn-warning');
+                voteBtnText.textContent = 'Quitar mi voto';
+                voteBtn.querySelector('i').className = 'bi bi-star-fill me-1';
+                if (cardInner) cardInner.classList.add('border-warning');
+              } else {
+                voteBtn.classList.remove('btn-warning');
+                voteBtn.classList.add('btn-outline-warning');
+                voteBtnText.textContent = 'Votar por este proyecto';
+                voteBtn.querySelector('i').className = 'bi bi-star me-1';
+                if (cardInner) cardInner.classList.remove('border-warning');
+              }
+            }
+          });
+        } catch (err) {
+          console.error('Error votando:', err);
+          alert('Error de conexión al votar.');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  </script>
 </Layout>

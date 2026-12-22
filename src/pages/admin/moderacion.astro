@@ -10,12 +10,30 @@ if (!session.is_admin) return Astro.redirect("/");
 
 let pendientes = [];
 let todos = [];
-
 try {
   pendientes = await queryDatabase("SELECT * FROM projects WHERE status = 'pending' ORDER BY created_at ASC") || [];
   todos = await queryDatabase("SELECT * FROM projects ORDER BY created_at DESC") || [];
 } catch (e) {
   console.error("Error cargando moderación:", e);
+}
+
+const success = Astro.url.searchParams.get("success");
+const error = Astro.url.searchParams.get("error");
+
+const successMessages = {
+  project_approved: "Proyecto aprobado. Se evaluaron las insignias automáticas del autor.",
+  project_rejected: "Proyecto rechazado.",
+  project_deleted: "Proyecto eliminado permanentemente.",
+};
+const errorMessages = { internal: "Algo salió mal. Intenta de nuevo." };
+const successMsg = success ? successMessages[success] : null;
+const errorMsg = error ? errorMessages[error] || "Algo salió mal." : null;
+
+function statusLabel(status) {
+  if (status === 'pending') return 'Pendiente';
+  if (status === 'approved') return 'Aprobado';
+  if (status === 'rejected') return 'Rechazado';
+  return status;
 }
 ---
 <Layout title="Moderación">
@@ -23,8 +41,18 @@ try {
     <h1 class="h2 fw-bold mb-4 text-white">Moderación de Proyectos</h1>
     <AdminNav />
 
+    {successMsg && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success">
+        <i class="bi bi-check-circle-fill me-2"></i> {successMsg}
+      </div>
+    )}
+    {errorMsg && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i> {errorMsg}
+      </div>
+    )}
+
     <div class="row g-4 mt-2">
-      <!-- Pendientes -->
       <div class="col-12 col-lg-5">
         <div class="card p-4 border-success h-100">
           <h2 class="h5 text-white mb-3"><i class="bi bi-hourglass-split text-success me-2"></i>Pendientes ({pendientes.length})</h2>
@@ -34,14 +62,23 @@ try {
             <div class="d-flex flex-column gap-3">
               {pendientes.map(p => (
                 <div class="border border-secondary border-opacity-25 rounded p-3 bg-dark">
-                  <div class="d-flex justify-content-between mb-2">
+                  <div class="d-flex justify-content-between align-items-start mb-2 gap-2">
                     <h3 class="h6 text-white mb-0">{p.title}</h3>
-                    <a href={p.repo_url} target="_blank" class="text-primary small"><i class="bi bi-github"></i> Repo</a>
+                    <a href={p.repo_url} target="_blank" class="text-primary small text-nowrap"><i class="bi bi-github"></i> Repo</a>
                   </div>
-                  <form action="/api/admin/action" method="POST" class="d-flex flex-column gap-2 mt-3">
+                  <p class="text-muted small mb-2">{p.description}</p>
+                  <div class="d-flex gap-2 flex-wrap mb-2">
+                    <span class="badge bg-primary bg-opacity-25 text-primary">{p.glm_model}</span>
+                    {p.glm_md_verified === 1 ? (
+                      <span class="badge bg-success bg-opacity-25 text-success"><i class="bi bi-check-circle-fill me-1"></i> AI.md Verificado</span>
+                    ) : (
+                      <span class="badge bg-warning bg-opacity-25 text-warning"><i class="bi bi-exclamation-triangle-fill me-1"></i> AI.md Sin verificar</span>
+                    )}
+                  </div>
+                  <form action="/api/admin/action" method="POST" class="d-flex flex-column gap-2 mt-2">
                     <input type="hidden" name="project_id" value={p.id} />
                     <input type="hidden" name="redirect_to" value="/admin/moderacion" />
-                    <input type="text" name="rejection_reason" class="form-control bg-dark text-white border-secondary form-control-sm" placeholder="Motivo (si rechazas)">
+                    <input type="text" name="rejection_reason" class="form-control bg-dark text-white border-secondary form-control-sm" placeholder="Motivo (recomendado si rechazas)">
                     <div class="d-flex gap-2">
                       <button type="submit" name="action" value="approve" class="btn btn-success btn-sm flex-grow-1">Aprobar</button>
                       <button type="submit" name="action" value="reject" class="btn btn-danger btn-sm flex-grow-1">Rechazar</button>
@@ -54,30 +91,29 @@ try {
         </div>
       </div>
 
-      <!-- Todos -->
       <div class="col-12 col-lg-7">
         <div class="card p-4 h-100">
           <h2 class="h5 text-white mb-3"><i class="bi bi-folder-fill text-secondary me-2"></i>Todos los Proyectos</h2>
-          <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
-            <table class="table table-dark table-hover align-middle mb-0">
-              <thead><tr><th>Título</th><th>Estado</th><th>Acción</th></tr></thead>
-              <tbody>
-                {todos.map(p => (
-                  <tr>
-                    <td>{p.title}</td>
-                    <td><span class={`badge ${p.status === 'approved' ? 'bg-success' : p.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger'}`}>{p.status}</span></td>
-                    <td>
-                      <form action="/api/admin/action" method="POST" class="d-inline">
-                        <input type="hidden" name="project_id" value={p.id} />
-                        <input type="hidden" name="redirect_to" value="/admin/moderacion" />
-                        <button type="submit" name="action" value="delete" class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Borrar este proyecto permanentemente?')"><i class="bi bi-trash"></i></button>
-                      </form>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <table class="table table-dark table-hover align-middle mb-0 admin-table-mobile">
+            <thead><tr><th>Título</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              {todos.map(p => (
+                <tr>
+                  <td>{p.title}</td>
+                  <td><span class={`badge ${p.status === 'approved' ? 'bg-success' : p.status === 'pending' ? 'bg-warning text-dark' : 'bg-danger'}`}>{statusLabel(p.status)}</span></td>
+                  <td>
+                    <form action="/api/admin/action" method="POST" class="d-inline">
+                      <input type="hidden" name="project_id" value={p.id} />
+                      <input type="hidden" name="redirect_to" value="/admin/moderacion" />
+                      <button type="submit" name="action" value="delete" class="btn btn-outline-danger btn-sm" onclick="return confirm('¿Borrar este proyecto permanentemente?')">
+                        <i class="bi bi-trash me-1"></i> Borrar
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

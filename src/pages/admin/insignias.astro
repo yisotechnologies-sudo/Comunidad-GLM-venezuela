@@ -11,6 +11,7 @@ if (!session.is_admin) return Astro.redirect("/");
 const url = new URL(Astro.request.url);
 const search = url.searchParams.get("q") || "";
 const error = url.searchParams.get("error");
+const success = url.searchParams.get("success");
 
 let badges = [];
 try {
@@ -27,8 +28,23 @@ try {
     <AdminNav />
 
     {error === 'duplicate' && (
-      <div class="alert alert-danger border-danger bg-danger bg-opacity-10 text-danger mt-3">
-        <i class="bi bi-exclamation-triangle-fill me-2"></i>Error: Ya existe una insignia con ese nombre.
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger mt-3">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>Ya existe una insignia con ese nombre.
+      </div>
+    )}
+    {error === 'badge_not_auto' && (
+      <div class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger mt-3">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>No se puede eliminar una insignia automática.
+      </div>
+    )}
+    {success === 'badge_created' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success mt-3">
+        <i class="bi bi-check-circle-fill me-2"></i>Insignia creada correctamente.
+      </div>
+    )}
+    {success === 'badge_deleted' && (
+      <div class="alert alert-success bg-success bg-opacity-10 border-success text-success mt-3">
+        <i class="bi bi-trash-fill me-2"></i>Insignia eliminada.
       </div>
     )}
 
