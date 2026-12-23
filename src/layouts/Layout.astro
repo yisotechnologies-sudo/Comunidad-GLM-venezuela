@@ -2,6 +2,7 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '../styles/globals.css';
+import { getTiDB } from '../lib/tidb';
 
 const { title = "Comunidad IA Venezuela" } = Astro.props;
 const currentPath = Astro.url.pathname;
@@ -11,11 +12,22 @@ function isActive(path) {
   return currentPath === path || currentPath.startsWith(path + '/');
 }
 
-let session = null;
+const session = Astro.locals.session;
+
+// Contador de notificaciones no leídas
+let unreadCount = 0;
 try {
-  const cookie = Astro.cookies.get("session");
-  if (cookie) session = cookie.json();
-} catch (e) {}
+  if (session) {
+    const tidb = getTiDB();
+    const rows = await tidb.execute(
+      'SELECT COUNT(*) as c FROM notifications WHERE user_id = ? AND is_read = 0',
+      [session.id]
+    );
+    unreadCount = rows[0]?.c || 0;
+  }
+} catch (e) {
+  // Si TiDB no está disponible, la página carga igual con contador en 0
+}
 ---
 <!doctype html>
 <html lang="es" data-bs-theme="dark">
@@ -65,6 +77,24 @@ try {
           </ul>
 
           <div class="d-flex align-items-center gap-2">
+            {session && (
+              <a
+                href="/notificaciones"
+                class={`btn btn-sm position-relative ${isActive('/notificaciones') ? 'btn-primary' : 'btn-outline-light'}`}
+                title="Notificaciones"
+              >
+                <i class="bi bi-bell"></i>
+                {unreadCount > 0 && (
+                  <span
+                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                    style="font-size: 0.6rem;"
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </a>
+            )}
+
             {session ? (
               <div class="dropdown">
                 <button class="btn btn-outline-light btn-sm dropdown-toggle d-flex align-items-center gap-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">

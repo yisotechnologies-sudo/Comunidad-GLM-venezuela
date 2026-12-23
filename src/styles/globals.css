@@ -201,3 +201,212 @@ body::after {
     border-top: 1px solid rgba(255, 255, 255, 0.05);
   }
 }
+
+/* =========================================================================
+   RED SOCIAL FEEL v2 — comentarios, feed, engagement y perfiles
+   ========================================================================= */
+
+/* --- 1. Tarjetas en general: más redondeadas y suaves --- */
+.card {
+  border-radius: 18px;
+}
+
+/* --- 2. Tarjetas del feed (home) --- */
+.feed-card {
+  border-radius: 20px;
+  padding: 1.25rem !important;
+  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.feed-card:hover {
+  border-color: rgba(37, 99, 235, 0.4);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px -12px rgba(37, 99, 235, 0.35);
+}
+
+/* --- 3. Botones de engagement (estrellas, kudos, seguir) --- */
+.feed-vote-btn {
+  min-width: 76px;
+  font-weight: 600;
+  border-radius: 999px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.feed-vote-btn:hover:not(:disabled) {
+  transform: scale(1.05);
+}
+
+#vote-button,
+#follow-btn,
+#kudos-btn {
+  border-radius: 999px;
+  padding-left: 1.1rem;
+  padding-right: 1.1rem;
+}
+
+/* --- 4. Comentarios: burbujas redondeadas --- */
+.comment-item {
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.65rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+  border: 1px solid transparent;
+}
+
+.comment-item:hover {
+  background-color: rgba(37, 99, 235, 0.06);
+  border-color: rgba(37, 99, 235, 0.15);
+}
+
+.comment-content {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin-top: 0.15rem;
+  padding: 0.55rem 0.85rem;
+  background: rgba(255, 255, 255, 0.025);
+  border-radius: 14px;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.comment-item img {
+  transition: transform 0.2s ease;
+}
+
+.comment-item:hover img {
+  transform: scale(1.06);
+}
+
+/* --- 5. Caja de texto de comentario: estilo chat --- */
+.comment-textarea {
+  border-radius: 18px;
+  resize: vertical;
+  min-height: 76px;
+  padding: 0.85rem 1.1rem;
+  font-size: 0.95rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.comment-textarea:focus {
+  border-color: var(--glm-primary);
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.25);
+}
+
+#comment-char-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #93c5fd;
+}
+
+/* --- 6. Notificaciones: filas más cómodas --- */
+.notif-row {
+  border-radius: 12px;
+  transition: background-color 0.2s ease;
+  padding: 0.9rem 1rem;
+}
+
+.notif-row:hover {
+  background-color: rgba(37, 99, 235, 0.08);
+}
+
+.notif-row.unread {
+  background-color: rgba(37, 99, 235, 0.09);
+  border-left: 3px solid var(--glm-primary);
+}
+
+/* --- 7. Insignias y chips más estilizados --- */
+.glm-model-chip,
+.badge.rounded-pill {
+  letter-spacing: 0.01em;
+}
+
+/* --- 8. Cabecera de perfil: más espaciosa y suave --- */
+.profile-header {
+  border-radius: 22px;
+}
+
+.profile-stats {
+  gap: 1.75rem;
+}
+
+.profile-stats h3 {
+  font-size: 1.5rem;
+}
+
+/* --- 9. Inputs y selects: estilo más limpio --- */
+.form-control,
+.form-select {
+  border-radius: 12px;
+}
+
+.form-control:focus,
+.form-select:focus {
+  box-shadow: 0 0 0 0.2rem rgba(37, 99, 235, 0.25);
+}
+
+/* --- 10. Alerts: bordes redondeados --- */
+.alert {
+  border-radius: 14px;
+}
+
+/* --- 11. Botones: más redondeados y con feedback --- */
+.btn {
+  border-radius: 12px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 18px -6px rgba(37, 99, 235, 0.55);
+}
+
+.btn-outline-light:hover {
+  box-shadow: 0 4px 12px -4px rgba(255, 255, 255, 0.1);
+}
+
+/* --- 12. Móvil: adaptar spacings y toques --- */
+@media (max-width: 767.98px) {
+  .feed-card {
+    padding: 1rem !important;
+    border-radius: 16px;
+  }
+
+  .comment-item {
+    padding: 0.6rem 0.5rem;
+  }
+
+  .comment-item img {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .comment-content {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.9rem;
+  }
+
+  .comment-textarea {
+    min-height: 68px;
+    padding: 0.7rem 0.9rem;
+  }
+
+  .profile-stats {
+    gap: 1rem;
+  }
+
+  .profile-stats h3 {
+    font-size: 1.2rem;
+  }
+}
+
+/* --- 13. Scrollbar fina y coherente con el tema --- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--glm-border-strong);
+  border-radius: 999px;
+}

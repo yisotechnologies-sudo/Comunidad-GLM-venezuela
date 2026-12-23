@@ -1,9 +1,8 @@
 import { queryDatabase } from "../../../lib/db";
 
-export const POST = async ({ request, cookies, redirect }) => {
-  const cookie = cookies.get("session");
-  if (!cookie) return redirect("/");
-  const session = cookie.json();
+export const POST = async ({ request, cookies, redirect, locals }) => {
+  const session = locals.session;
+  if (!session) return redirect("/");
 
   const formData = await request.formData();
   const projectId = formData.get("project_id");

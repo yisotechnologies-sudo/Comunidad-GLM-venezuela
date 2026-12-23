@@ -1,11 +1,11 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { queryDatabase } from '../../lib/db';
+import { getTiDB } from '../../lib/tidb';
 
 const { id } = Astro.params;
 
-const cookie = Astro.cookies.get("session");
-const session = cookie ? cookie.json() : null;
+const session = Astro.locals.session;
 
 const result = await queryDatabase(
   "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.id = ?",
@@ -30,9 +30,34 @@ if (session) {
   yaVoto = voteCheck.length > 0;
 }
 
+let comments = [];
+try {
+  const tidb = getTiDB();
+  comments = await tidb.execute(
+    'SELECT id, user_id, content, created_at FROM comments WHERE project_id = ? ORDER BY created_at ASC',
+    [Number(id)]
+  ) || [];
+} catch (e) {
+  console.error('TiDB error leyendo comentarios:', e);
+}
+
+const authorIds = [...new Set(comments.map(c => c.user_id))];
+const authorsMap = {};
+if (authorIds.length > 0) {
+  const placeholders = authorIds.map(() => '?').join(',');
+  const authorRows = await queryDatabase(
+    `SELECT id, username, avatar_url FROM users WHERE id IN (${placeholders})`,
+    authorIds
+  ) || [];
+  authorRows.forEach(u => { authorsMap[u.id] = u; });
+}
+
 const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
   year: "numeric", month: "long", day: "numeric"
 });
+
+const shareText = `Mira este proyecto "${proyecto.title}" en Comunidad IA Venezuela: ${Astro.url.origin}/proyectos/${proyecto.id}`;
+const shareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 ---
 <Layout title={proyecto.title}>
   <div class="py-4">
@@ -42,7 +67,7 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
 
     <div class="card p-4 p-md-5 mb-4">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
           <span class="badge bg-primary bg-opacity-25 text-primary border border-primary rounded-pill px-3 py-1">
             {proyecto.glm_model}
           </span>
@@ -57,31 +82,44 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
           )}
         </div>
 
-        {session ? (
-          <form id="vote-form">
-            <input type="hidden" name="project_id" value={proyecto.id} />
-            <button type="submit" id="vote-button" class={`btn ${yaVoto ? 'btn-warning' : 'btn-outline-warning'} fw-bold`}>
-              <i id="vote-icon" class={`bi ${yaVoto ? 'bi-star-fill' : 'bi-star'} me-1`}></i> 
-              <span id="vote-count">{proyecto.stars || 0}</span> 
-              <span id="vote-label">{proyecto.stars === 1 ? 'Estrella' : 'Estrellas'}</span>
-            </button>
-          </form>
-        ) : (
-          <a href="/api/auth/github" class="btn btn-outline-warning fw-bold">
-            <i class="bi bi-star me-1"></i> {proyecto.stars || 0} Estrellas (Inicia sesión para votar)
+        <div class="d-flex gap-2 flex-wrap">
+          {session ? (
+            <form id="vote-form">
+              <input type="hidden" name="project_id" value={proyecto.id} />
+              <button type="submit" id="vote-button" class={`btn ${yaVoto ? 'btn-warning' : 'btn-outline-warning'} fw-bold`}>
+                <i id="vote-icon" class={`bi ${yaVoto ? 'bi-star-fill' : 'bi-star'} me-1`}></i>
+                <span id="vote-count">{proyecto.stars || 0}</span>
+                <span id="vote-label">{proyecto.stars === 1 ? 'Estrella' : 'Estrellas'}</span>
+              </button>
+            </form>
+          ) : (
+            <a href="/api/auth/github" class="btn btn-outline-warning fw-bold">
+              <i class="bi bi-star me-1"></i> {proyecto.stars || 0} Estrellas
+            </a>
+          )}
+
+          <a
+            href={shareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-outline-success fw-bold"
+            title="Compartir por WhatsApp"
+          >
+            <i class="bi bi-whatsapp"></i>
+            <span class="d-none d-sm-inline ms-1">Compartir</span>
           </a>
-        )}
+        </div>
       </div>
-      
+
       <h1 class="display-5 fw-bold text-white mb-3">{proyecto.title}</h1>
       <p class="lead text-muted mb-4">{proyecto.description}</p>
-      
+
       <div class="d-flex flex-wrap align-items-center gap-4 text-muted small">
         <a href={`/u/${proyecto.author_username}`} class="d-flex align-items-center gap-2 text-decoration-none text-white fw-bold">
-          <img 
-            src={proyecto.author_avatar || `https://github.com/${proyecto.author_username}.png`} 
-            class="rounded-circle" 
-            style="width: 28px; height: 28px;" 
+          <img
+            src={proyecto.author_avatar || `https://github.com/${proyecto.author_username}.png`}
+            class="rounded-circle"
+            style="width: 28px; height: 28px;"
           />
           @{proyecto.author_username}
         </a>
@@ -92,20 +130,119 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
       </div>
     </div>
 
-    <div class="row">
+    <div class="row g-4">
       <div class="col-12 col-lg-8">
         <div class="card p-4">
           <h3 class="h5 text-white mb-3"><i class="bi bi-file-earmark-code me-2 text-primary"></i>Archivo AI.md</h3>
           <pre class="text-light p-3 rounded" style="background: #0d1117; border: 1px solid #30363d; white-space: pre-wrap; font-family: monospace;">{proyecto.glm_md_content || "No se encontró contenido."}</pre>
+        </div>
+
+        <!-- COMENTARIOS -->
+        <div class="card p-4 mt-4" id="comments-section">
+          <h3 class="h5 text-white mb-4">
+            <i class="bi bi-chat-dots-fill me-2 text-primary"></i>
+            Comentarios <span class="text-muted fw-normal">(<span id="comments-count">{comments.length}</span>)</span>
+          </h3>
+
+          {session ? (
+            <form id="comment-form" class="mb-4">
+              <input type="hidden" name="project_id" value={proyecto.id} />
+              <div class="d-flex gap-3 align-items-start">
+                <img
+                  src={`https://github.com/${session.username}.png`}
+                  class="rounded-circle flex-shrink-0"
+                  style="width: 40px; height: 40px;"
+                  alt={session.username}
+                />
+                <div class="flex-grow-1">
+                  <textarea
+                    id="comment-textarea"
+                    name="content"
+                    class="form-control bg-dark text-white border-secondary comment-textarea"
+                    rows="2"
+                    placeholder="Escribe un comentario (texto plano, máx. 500 caracteres)..."
+                    maxlength="500"
+                    required
+                  ></textarea>
+                  <div id="comment-error" class="alert alert-danger bg-danger bg-opacity-10 border-danger text-danger py-1 px-2 small mt-2 mb-0" style="display: none;"></div>
+                  <div class="d-flex justify-content-between align-items-center mt-2 flex-wrap gap-2">
+                    <small class="text-muted">
+                      <span id="comment-char-count">0</span>/500 caracteres
+                    </small>
+                    <button type="submit" id="comment-submit" class="btn btn-primary btn-sm">
+                      <i class="bi bi-send me-1"></i> Publicar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </form>
+          ) : (
+            <div class="alert alert-dark small mb-4">
+              <i class="bi bi-info-circle me-2"></i>
+              <a href="/api/auth/github" class="text-primary fw-bold">Inicia sesión</a> para comentar.
+            </div>
+          )}
+
+          <div id="comments-list">
+            {comments.length === 0 ? (
+              <p class="text-muted small mb-0" id="no-comments-msg">
+                Aún no hay comentarios. ¡Sé el primero en comentar!
+              </p>
+            ) : (
+              comments.map(c => {
+                const author = authorsMap[c.user_id];
+                const canDelete = session && (session.id === c.user_id || session.is_admin);
+                const timeAgo = new Date(c.created_at).toLocaleDateString("es-VE", {
+                  year: "numeric", month: "short", day: "numeric"
+                });
+                return (
+                  <div class="comment-item d-flex gap-3 mb-2" data-comment-id={c.id}>
+                    <a href={author ? `/u/${author.username}` : '#'} class="flex-shrink-0">
+                      <img
+                        src={author?.avatar_url || `https://github.com/${author?.username || 'ghost'}.png`}
+                        class="rounded-circle"
+                        style="width: 40px; height: 40px; object-fit: cover;"
+                        alt={author?.username || 'Usuario'}
+                      />
+                    </a>
+                    <div class="flex-grow-1" style="min-width: 0;">
+                      <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                        <div class="d-flex align-items-baseline gap-2 flex-wrap">
+                          <a href={author ? `/u/${author.username}` : '#'} class="text-white fw-bold text-decoration-none small">
+                            @{author?.username || 'usuario'}
+                          </a>
+                          <span class="text-muted small">
+                            <i class="bi bi-clock me-1"></i>{timeAgo}
+                          </span>
+                        </div>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            class="btn btn-outline-danger btn-sm delete-comment-btn"
+                            data-comment-id={c.id}
+                            title="Borrar comentario"
+                          >
+                            <i class="bi bi-trash"></i>
+                          </button>
+                        )}
+                      </div>
+                      <p class="text-light mb-0 comment-content">{c.content}</p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    const form = document.getElementById('vote-form');
-    if (form) {
-      form.addEventListener('submit', async (e) => {
+    // VOTAR
+    const voteForm = document.getElementById('vote-form');
+    if (voteForm) {
+      voteForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const button = document.getElementById('vote-button');
         const icon = document.getElementById('vote-icon');
@@ -114,10 +251,10 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
         button.disabled = true;
 
         try {
-          const body = new URLSearchParams(new FormData(form));
+          const body = new URLSearchParams(new FormData(voteForm));
           const res = await fetch('/api/projects/vote', {
             method: 'POST',
-            headers: { 
+            headers: {
               'Content-Type': 'application/x-www-form-urlencoded',
               'Accept': 'application/json'
             },
@@ -146,5 +283,104 @@ const fecha = new Date(proyecto.created_at).toLocaleDateString("es-VE", {
         }
       });
     }
+
+    // CONTADOR DE CARACTERES
+    const textarea = document.getElementById('comment-textarea');
+    const charCount = document.getElementById('comment-char-count');
+    if (textarea && charCount) {
+      const updateCount = () => { charCount.textContent = textarea.value.length; };
+      textarea.addEventListener('input', updateCount);
+      updateCount();
+    }
+
+    // COMENTAR
+    const commentForm = document.getElementById('comment-form');
+    if (commentForm) {
+      commentForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById('comment-submit');
+        const errorBox = document.getElementById('comment-error');
+        const ta = commentForm.querySelector('textarea[name="content"]');
+        const content = ta.value.trim();
+
+        if (content.length < 3) {
+          errorBox.textContent = 'El comentario debe tener al menos 3 caracteres.';
+          errorBox.style.display = 'block';
+          return;
+        }
+        if (content.length > 500) {
+          errorBox.textContent = 'El comentario no puede superar los 500 caracteres.';
+          errorBox.style.display = 'block';
+          return;
+        }
+
+        errorBox.style.display = 'none';
+        submitBtn.disabled = true;
+
+        try {
+          const body = new URLSearchParams(new FormData(commentForm));
+          const res = await fetch('/api/comments', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            body: body.toString()
+          });
+          const data = await res.json();
+          if (data.success) {
+            window.location.reload();
+          } else {
+            const msgs = {
+              not_authenticated: 'Necesitas iniciar sesión.',
+              too_short: 'El comentario es demasiado corto.',
+              too_long: 'El comentario es demasiado largo (máx 500 caracteres).',
+              project_not_approved: 'No se puede comentar en este proyecto.'
+            };
+            errorBox.textContent = msgs[data.error] || 'No se pudo publicar el comentario.';
+            errorBox.style.display = 'block';
+          }
+        } catch (err) {
+          errorBox.textContent = 'Error de conexión.';
+          errorBox.style.display = 'block';
+          console.error('Error comentando:', err);
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+    }
+
+    // BORRAR COMENTARIO
+    document.querySelectorAll('.delete-comment-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('¿Borrar este comentario?')) return;
+        btn.disabled = true;
+        try {
+          const body = new URLSearchParams({ id: btn.dataset.commentId });
+          const res = await fetch('/api/comments/delete', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Accept': 'application/json'
+            },
+            body: body.toString()
+          });
+          const data = await res.json();
+          if (data.success) {
+            const item = btn.closest('.comment-item');
+            if (item) item.remove();
+            const countEl = document.getElementById('comments-count');
+            if (countEl) countEl.textContent = Math.max(0, Number(countEl.textContent) - 1);
+          } else {
+            alert('No se pudo borrar el comentario.');
+          }
+        } catch (err) {
+          alert('Error de conexión.');
+          console.error('Error borrando:', err);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
   </script>
 </Layout>

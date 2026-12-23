@@ -1,0 +1,114 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { queryDatabase } from '../lib/db';
+import { getTiDB } from '../lib/tidb';
+import { getRecentNotifications } from '../lib/notifications';
+import { timeAgo } from '../lib/time';
+
+const session = Astro.locals.session;
+if (!session) return Astro.redirect("/");
+
+let notifications = [];
+try {
+  const tidb = getTiDB();
+  notifications = await getRecentNotifications(tidb, session.id, 50);
+} catch (e) {
+  console.error('TiDB error en notificaciones:', e);
+}
+
+// Enriquecer con datos del actor desde D1
+const actorIds = [...new Set(notifications.map(n => n.actor_id))];
+const actorsMap = {};
+if (actorIds.length > 0) {
+  const placeholders = actorIds.map(() => '?').join(',');
+  const actorRows = await queryDatabase(
+    `SELECT id, username, avatar_url FROM users WHERE id IN (${placeholders})`,
+    actorIds
+  ) || [];
+  actorRows.forEach(u => { actorsMap[u.id] = u; });
+}
+
+const iconByType = {
+  follow: 'bi-person-plus-fill',
+  badge: 'bi-award-fill',
+  comment: 'bi-chat-dots-fill',
+  like: 'bi-heart-fill',
+};
+const colorByType = {
+  follow: 'info',
+  badge: 'warning',
+  comment: 'primary',
+  like: 'danger',
+};
+const unreadCount = notifications.filter(n => !n.is_read).length;
+---
+<Layout title="Notificaciones | Comunidad IA">
+  <div class="py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+      <h1 class="h2 fw-bold text-white mb-0">
+        <i class="bi bi-bell-fill text-primary me-2"></i>Notificaciones
+      </h1>
+      {unreadCount > 0 && (
+        <form action="/api/notifications/read" method="POST" class="d-inline">
+          <input type="hidden" name="all" value="true" />
+          <button type="submit" class="btn btn-outline-light btn-sm">
+            <i class="bi bi-check2-all me-1"></i> Marcar todas como leídas ({unreadCount})
+          </button>
+        </form>
+      )}
+    </div>
+
+    {notifications.length === 0 ? (
+      <div class="alert alert-dark text-center py-5">
+        <i class="bi bi-bell-slash fs-1 d-block mb-3 text-muted"></i>
+        <h4 class="text-white">Sin notificaciones todavía</h4>
+        <p class="text-muted mb-0">Cuando alguien te siga o interactúe contigo, aparecerá aquí.</p>
+      </div>
+    ) : (
+      <div class="row">
+        <div class="col-12 col-lg-8">
+          <div class="card p-0 overflow-hidden">
+            {notifications.map((n, i) => {
+              const actor = actorsMap[n.actor_id];
+              const icon = iconByType[n.type] || 'bi-bell-fill';
+              const color = colorByType[n.type] || 'secondary';
+              return (
+                <a
+                  href={`/api/notifications/open?id=${n.id}`}
+                  class={`d-flex align-items-start gap-3 p-3 text-decoration-none position-relative ${i < notifications.length - 1 ? 'border-bottom border-secondary border-opacity-25' : ''} ${!n.is_read ? 'bg-primary bg-opacity-10' : ''}`}
+                >
+                  <div class="position-relative flex-shrink-0">
+                    {actor?.avatar_url ? (
+                      <img
+                        src={actor.avatar_url}
+                        alt={actor.username}
+                        class="rounded-circle"
+                        style="width: 44px; height: 44px; object-fit: cover;"
+                      />
+                    ) : (
+                      <div class="rounded-circle bg-secondary d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
+                        <i class="bi bi-person text-white"></i>
+                      </div>
+                    )}
+                    <span class={`position-absolute bottom-0 end-0 rounded-circle bg-${color} d-flex align-items-center justify-content-center`} style="width: 20px; height: 20px;">
+                      <i class={`bi ${icon} text-white`} style="font-size: 0.65rem;"></i>
+                    </span>
+                  </div>
+                  <div class="flex-grow-1" style="min-width: 0;">
+                    <div class="text-light">{n.message}</div>
+                    <div class="text-muted small mt-1">
+                      <i class="bi bi-clock me-1"></i>{timeAgo(n.created_at)}
+                    </div>
+                  </div>
+                  {!n.is_read && (
+                    <span class="badge bg-primary align-self-center">Nueva</span>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+</Layout>

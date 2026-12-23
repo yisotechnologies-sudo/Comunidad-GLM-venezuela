@@ -13,10 +13,9 @@ function buildRedirect(path, { success, error }) {
   return qs ? `${basePath}?${qs}` : basePath;
 }
 
-export const POST = async ({ request, cookies, redirect }) => {
-  const cookie = cookies.get("session");
-  if (!cookie) return redirect("/");
-  const session = cookie.json();
+export const POST = async ({ request, cookies, redirect, locals }) => {
+  const session = locals.session;
+  if (!session) return redirect("/");
   if (!session.is_admin) return new Response("No autorizado", { status: 403 });
 
   const formData = await request.formData();

@@ -3,9 +3,11 @@ import Layout from '../layouts/Layout.astro';
 import { queryDatabase } from '../lib/db';
 import { getRecentActivity } from '../lib/activity';
 import { timeAgo } from '../lib/time';
+import { finalizeExpiredChallenges } from '../lib/challenges';
 
-const cookie = Astro.cookies.get("session");
-const session = cookie ? cookie.json() : null;
+await finalizeExpiredChallenges();
+
+const session = Astro.locals.session;
 
 const proyectosRecientes = await queryDatabase(
   "SELECT p.*, u.username as author_username, u.avatar_url as author_avatar FROM projects p JOIN users u ON p.user_id = u.id WHERE p.status = 'approved' ORDER BY p.created_at DESC LIMIT 5"
@@ -34,6 +36,18 @@ if (session && proyectosRecientes.length > 0) {
     [session.id, ...ids]
   ) || [];
   votedSet = new Set(voteRows.map(v => v.project_id));
+}
+
+// Cuántos proyectos tiene el usuario (para onboarding)
+let userProjectsCount = -1;
+if (session) {
+  try {
+    const rows = await queryDatabase(
+      "SELECT COUNT(*) as c FROM projects WHERE user_id = ?",
+      [session.id]
+    );
+    userProjectsCount = rows[0]?.c || 0;
+  } catch {}
 }
 
 const actividad = await getRecentActivity(5);
@@ -71,6 +85,31 @@ const actividad = await getRecentActivity(5);
 
     <div class="col-12 col-lg-6 order-1 order-lg-2">
 
+      {/* ONBOARDING: si es su primer vez y no tiene proyectos */}
+      {session && userProjectsCount === 0 && (
+        <div class="card p-4 mb-4 border-primary bg-primary bg-opacity-10">
+          <div class="d-flex align-items-start gap-3">
+            <div class="flex-shrink-0">
+              <i class="bi bi-rocket-takeoff-fill text-primary fs-2"></i>
+            </div>
+            <div class="flex-grow-1">
+              <h5 class="text-white mb-2">¡Bienvenido, @{session.username}!</h5>
+              <p class="text-muted small mb-3">
+                Aún no has publicado tu primer proyecto. Sube tu repo con un archivo <code>AI.md</code> y empieza a construir tu portafolio.
+              </p>
+              <div class="d-flex gap-2 flex-wrap">
+                <a href="/dashboard" class="btn btn-primary btn-sm">
+                  <i class="bi bi-cloud-arrow-up me-1"></i> Publicar mi primer proyecto
+                </a>
+                <a href="/docs/ai-md" class="btn btn-outline-light btn-sm">
+                  <i class="bi bi-book me-1"></i> Leer la guía
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {retosActivos.map(r => {
         const daysLeft = r.ends_at ? Math.ceil((new Date(r.ends_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) : null;
         return (
@@ -107,13 +146,13 @@ const actividad = await getRecentActivity(5);
         proyectosRecientes.map(p => {
           const isVoted = votedSet.has(p.id);
           return (
-            <div class="card p-4 mb-3">
+            <div class="card feed-card p-4 mb-3">
               <div class="d-flex align-items-center gap-3 mb-3">
                 <a href={`/u/${p.author_username}`} class="flex-shrink-0">
                   <img
                     src={p.author_avatar || `https://github.com/${p.author_username}.png`}
                     class="rounded-circle"
-                    style="width: 44px; height: 44px; object-fit: cover;"
+                    style="width: 48px; height: 48px; object-fit: cover;"
                     alt={p.author_username}
                   />
                 </a>

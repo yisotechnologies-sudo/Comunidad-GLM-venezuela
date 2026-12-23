@@ -3,9 +3,9 @@ import Layout from '../../layouts/Layout.astro';
 import AdminNav from '../../components/AdminNav.astro';
 import { queryDatabase } from '../../lib/db';
 
-const cookie = Astro.cookies.get("session");
-if (!cookie) return Astro.redirect("/");
-const session = cookie.json();
+const session = Astro.locals.session;
+if (!session) return Astro.redirect("/");
+
 if (!session.is_admin) return Astro.redirect("/");
 
 const pendingRows = await queryDatabase("SELECT COUNT(*) as c FROM projects WHERE status = 'pending'") || [];

@@ -3,9 +3,9 @@ import Layout from '../../../layouts/Layout.astro';
 import { queryDatabase } from '../../../lib/db';
 
 const { id } = Astro.params;
-const cookie = Astro.cookies.get("session");
-if (!cookie) return Astro.redirect("/");
-const session = cookie.json();
+
+const session = Astro.locals.session;
+if (!session) return Astro.redirect("/");
 
 const projectRows = await queryDatabase("SELECT * FROM projects WHERE id = ?", [id]);
 const project = projectRows[0];

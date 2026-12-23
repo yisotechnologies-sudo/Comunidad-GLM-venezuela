@@ -1,9 +1,8 @@
 import { queryDatabase } from "../../../lib/db";
 
-export const POST = async ({ request, cookies, redirect }) => {
-  const cookie = cookies.get("session");
-  if (!cookie) return redirect("/api/auth/github");
-  const session = cookie.json();
+export const POST = async ({ request, cookies, redirect, locals }) => {
+  const session = locals.session;
+  if (!session) return redirect("/api/auth/github");
 
   const formData = await request.formData();
   const challengeId = formData.get("challenge_id");

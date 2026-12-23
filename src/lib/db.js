@@ -3,7 +3,6 @@ export async function queryDatabase(sql, params = []) {
   const isDev = import.meta.env.DEV;
 
   if (isDev) {
-    // MODO LOCAL: Usamos la API REST de Cloudflare
     const accountId = import.meta.env.CLOUDFLARE_ACCOUNT_ID;
     const databaseId = import.meta.env.CLOUDFLARE_DATABASE_ID;
     const apiToken = import.meta.env.CLOUDFLARE_API_TOKEN;
@@ -23,10 +22,10 @@ export async function queryDatabase(sql, params = []) {
     if (!data.success) throw new Error(JSON.stringify(data.errors));
     return data.result[0].results;
   } else {
-    // MODO PRODUCCIÓN: Usamos el binding nativo de Cloudflare
-    // (Cuando lo despleguemos, Astro ya tendrá acceso a env.DB)
     const { env } = Astro.locals.runtime;
-    const stmt = env.DB.prepare(sql).bind(...params);
-    return await stmt.all();
+    const cleanParams = params.map((p) => (p === undefined ? null : p));
+    const stmt = env.DB.prepare(sql).bind(...cleanParams);
+    const result = await stmt.all();
+    return result?.results ?? [];
   }
 }

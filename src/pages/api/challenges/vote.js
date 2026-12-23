@@ -1,10 +1,10 @@
 import { queryDatabase } from "../../../lib/db";
 
-export const POST = async ({ request, cookies, redirect }) => {
+export const POST = async ({ request, cookies, redirect, locals }) => {
   const wantsJson = (request.headers.get("accept") || "").includes("application/json");
 
-  const cookie = cookies.get("session");
-  if (!cookie) {
+  const session = locals.session;
+  if (!session) {
     if (wantsJson) {
       return new Response(JSON.stringify({ success: false, error: "not_authenticated" }), {
         status: 401,
@@ -13,7 +13,6 @@ export const POST = async ({ request, cookies, redirect }) => {
     }
     return redirect("/api/auth/github");
   }
-  const session = cookie.json();
 
   const formData = await request.formData();
   const challengeId = formData.get("challenge_id");

@@ -1,6 +1,9 @@
 ---
 import Layout from '../../layouts/Layout.astro';
 import { queryDatabase } from '../../lib/db';
+import { finalizeExpiredChallenges } from '../../lib/challenges';
+
+await finalizeExpiredChallenges();
 
 const { id } = Astro.params;
 
@@ -8,8 +11,7 @@ const challengeRows = await queryDatabase("SELECT * FROM challenges WHERE id = ?
 const challenge = challengeRows[0];
 if (!challenge) return Astro.redirect("/retos");
 
-const cookie = Astro.cookies.get("session");
-const session = cookie ? cookie.json() : null;
+const session = Astro.locals.session;
 
 const submissions = await queryDatabase(`
   SELECT s.id as submission_id, s.project_id, s.user_id as submitter_id, s.created_at as submitted_at,
@@ -58,6 +60,9 @@ const errorMessages = {
   vote_failed: "No se pudo registrar el voto. Intenta de nuevo.",
 };
 const errorMsg = error ? (errorMessages[error] || "Algo salió mal.") : null;
+const shareText = `Mira este reto "${challenge.title}" en Comunidad IA Venezuela: ${Astro.url.origin}/retos/${challenge.id}`;
+const shareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+
 ---
 <Layout title={challenge.title}>
   <div class="py-4">
@@ -85,7 +90,16 @@ const errorMsg = error ? (errorMessages[error] || "Algo salió mal.") : null;
       </div>
       <h1 class="display-5 fw-bold text-white mb-2">{challenge.title}</h1>
       <p class="lead text-muted mb-0">{challenge.description}</p>
-
+      <div class="mt-3">
+        <a
+          href={shareUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn btn-outline-success btn-sm"
+          title="Compartir por WhatsApp">
+          <i class="bi bi-whatsapp me-1"></i> Compartir reto por WhatsApp
+        </a>
+      </div> 
       {isActive && daysLeft !== null && (
         <div class="alert alert-warning bg-warning bg-opacity-10 border-warning mt-4 mb-0">
           <i class="bi bi-clock-history me-2"></i>

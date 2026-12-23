@@ -1,6 +1,9 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { queryDatabase } from '../lib/db';
+import { finalizeExpiredChallenges } from '../lib/challenges';
+
+await finalizeExpiredChallenges();
 
 const activos = await queryDatabase(
   "SELECT * FROM challenges WHERE status = 'active' ORDER BY created_at DESC"
