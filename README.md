@@ -41,3 +41,23 @@ All commands are run from the root of the project, from a terminal:
 ## 👀 Want to learn more?
 
 Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+
+# Bases de datos
+
+El proyecto usa dos bases de datos:
+
+## 1. Cloudflare D1 (`schema.sql`)
+Datos "core" transaccionales:
+- users, projects, challenges, badges, user_badges, submissions, votes, project_votes, challenge_votes
+
+`schema.sql` es un dump de la base real (incluye datos de ejemplo).
+Para un entorno limpio, usa las migraciones originales.
+
+## 2. TiDB Cloud (`tidb_schema.sql`)
+Capa social de alto volumen:
+- follows (seguidores)
+- profile_likes (kudos al perfil)
+- comments (comentarios en proyectos, máx. 500 caracteres)
+- notifications (campana de notificaciones)
+
+La conexión se configura con la variable `URL_TIDB`.
