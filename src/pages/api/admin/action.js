@@ -2,7 +2,12 @@ import { queryDatabase } from "../../../lib/db";
 import { evaluateBadges, awardBadgeByCode } from "../../../lib/badges";
 
 function buildRedirect(path, { success, error }) {
-  const [basePath, existingQuery] = path.split("?");
+  // Solo rutas internas (evita open redirect)
+  const safePath = (typeof path === "string" && path.startsWith("/") && !path.startsWith("//"))
+    ? path
+    : "/admin";
+
+  const [basePath, existingQuery] = safePath.split("?");
   const params = new URLSearchParams(existingQuery || "");
   params.delete("success");
   params.delete("error");

@@ -13,13 +13,15 @@
     "generate-types": "wrangler types"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.10",
+    "@astrojs/cloudflare": "^14.4.11",
     "@astrojs/compiler-binding": "0.5.2",
     "@astrojs/node": "^11.2.0",
     "@tidbcloud/serverless": "^0.3.0",
     "astro": "^7.4.14",
     "bootstrap": "^5.3.9",
-    "bootstrap-icons": "^1.13.2",
-    "wrangler": "^4.172.1"
+    "bootstrap-icons": "^1.13.2"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }

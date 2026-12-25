@@ -1,5 +1,8 @@
 import { queryDatabase } from "../../lib/db";
 
+const MAX_TITLE = 100;
+const MAX_DESC = 600;
+
 export const POST = async ({ request, cookies, redirect, locals }) => {
   const session = locals.session;
   if (!session) return redirect("/api/auth/github");
@@ -12,6 +15,14 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
 
   if (!title || !description || !repoUrl || !glmModel) {
     return redirect("/dashboard?error=missing_fields");
+  }
+
+  // Límites de tamaño
+  if (title.length > MAX_TITLE) {
+    return redirect("/dashboard?error=title_too_long");
+  }
+  if (description.length > MAX_DESC) {
+    return redirect("/dashboard?error=desc_too_long");
   }
 
   const githubRegex = /^https:\/\/github\.com\/([^\/]+)\/([^\/]+)/;
@@ -33,7 +44,6 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
   let verified = 0;
   let mdContent = "";
   try {
-    // Buscar AI.md primero, luego GLM.md como fallback
     for (const name of ["AI.md", "GLM.md"]) {
       for (const branch of ["main", "master"]) {
         const res = await fetch(
@@ -64,7 +74,7 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
 
   try {
     await queryDatabase(
-      `INSERT INTO projects (user_id, title, slug, description, repo_url, glm_model, glm_md_content, glm_md_verified, status, created_at, updated_at) 
+      `INSERT INTO projects (user_id, title, slug, description, repo_url, glm_model, glm_md_content, glm_md_verified, status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
       [session.id, title, slug, description, repoUrl, glmModel, mdContent, verified, now, now]
     );

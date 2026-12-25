@@ -2,12 +2,22 @@
 
 export async function createNotification(tidb, { userId, actorId, type, entityId = null, message }) {
   try {
+    // Dedupe para follow y like — no repetir si ya hay una igual en las últimas 24h
+    if (type === "follow" || type === "like") {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const existing = await tidb.execute(
+        "SELECT id FROM notifications WHERE user_id = ? AND actor_id = ? AND type = ? AND created_at > ?",
+        [userId, actorId, type, since]
+      );
+      if (existing && existing.length > 0) return;
+    }
+
     await tidb.execute(
-      'INSERT INTO notifications (user_id, actor_id, type, entity_id, message) VALUES (?, ?, ?, ?, ?)',
+      "INSERT INTO notifications (user_id, actor_id, type, entity_id, message) VALUES (?, ?, ?, ?, ?)",
       [userId, actorId, type, entityId, message]
     );
   } catch (e) {
-    console.error('Error creando notificación:', e);
+    console.error("Error creando notificación:", e);
   }
 }
 

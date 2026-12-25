@@ -1,5 +1,8 @@
 import { queryDatabase } from "../../../lib/db";
 
+const MAX_TITLE = 100;
+const MAX_DESC = 600;
+
 export const POST = async ({ request, cookies, redirect, locals }) => {
   const session = locals.session;
   if (!session) return redirect("/");
@@ -13,6 +16,12 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
 
   if (!projectId || !title || !description || !repoUrl || !glmModel) {
     return redirect(`/dashboard/editar/${projectId}?error=missing`);
+  }
+  if (title.length > MAX_TITLE) {
+    return redirect(`/dashboard/editar/${projectId}?error=title_too_long`);
+  }
+  if (description.length > MAX_DESC) {
+    return redirect(`/dashboard/editar/${projectId}?error=desc_too_long`);
   }
 
   const githubRegex = /^https:\/\/github\.com\/([^\/]+)\/([^\/]+)/;
@@ -30,14 +39,24 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
     }
 
     const now = new Date().toISOString();
-    const repoUrlChanged = project.repo_url !== repoUrl;
+
+    // Cualquier cambio de contenido vuelve a pending (no solo repo_url)
+    const contentChanged =
+      project.title !== title ||
+      project.description !== description ||
+      project.repo_url !== repoUrl ||
+      project.glm_model !== glmModel;
 
     let newStatus = project.status;
     let newVerified = project.glm_md_verified;
     let newMdContent = project.glm_md_content;
 
-    if (repoUrlChanged) {
+    if (contentChanged) {
       newStatus = 'pending';
+    }
+
+    // Re-verificar AI.md solo si cambió el repo
+    if (project.repo_url !== repoUrl) {
       const [, owner, repo] = match;
       try {
         const token = import.meta.env.GITHUB_TOKEN;
@@ -72,9 +91,9 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
     }
 
     await queryDatabase(
-      `UPDATE projects 
-       SET title = ?, description = ?, repo_url = ?, glm_model = ?, 
-           status = ?, glm_md_verified = ?, glm_md_content = ?, updated_at = ? 
+      `UPDATE projects
+       SET title = ?, description = ?, repo_url = ?, glm_model = ?,
+           status = ?, glm_md_verified = ?, glm_md_content = ?, updated_at = ?
        WHERE id = ?`,
       [title, description, repoUrl, glmModel, newStatus, newVerified, newMdContent, now, projectId]
     );

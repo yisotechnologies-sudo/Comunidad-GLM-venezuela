@@ -1,14 +1,21 @@
 {
-	"$schema": "./node_modules/wrangler/config-schema.json",
-	"compatibility_date": "2026-12-01",
-	"compatibility_flags": ["global_fetch_strictly_public"],
-	"name": "comunidad-glm-astro",
-	"main": "@astrojs/cloudflare/entrypoints/server",
-	"assets": {
-		"directory": "./dist",
-		"binding": "ASSETS"
-	},
-	"observability": {
-		"enabled": true
-	}
+  "name": "comunidad-ia-venezuela",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "account_id": "3d58ed73974838e330a80a73c4dbf755",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./dist"
+  },
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "comunidad-glm-db",
+      "database_id": "bd3f677a-1b70-40d7-a13d-4ac0075b69da"
+    }
+  ]
 }

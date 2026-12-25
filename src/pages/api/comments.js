@@ -1,6 +1,7 @@
 import { getTiDB } from '../../lib/tidb';
 import { createNotification } from '../../lib/notifications';
 import { queryDatabase } from '../../lib/db';
+import { checkRateLimit } from '../../lib/rate-limit';
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
@@ -27,6 +28,12 @@ export const POST = async ({ request, cookies, locals }) => {
   }
   if (content.length > MAX_LENGTH) {
     return json({ success: false, error: 'too_long' }, 400);
+  }
+
+  // Rate limit: máx 10 comentarios por minuto
+  const allowed = await checkRateLimit(session.id, 'comment', 10, 60000);
+  if (!allowed) {
+    return json({ success: false, error: 'rate_limited' }, 429);
   }
 
   let projectOwnerId = null;

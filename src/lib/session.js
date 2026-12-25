@@ -26,9 +26,13 @@ async function importKey(secret) {
   );
 }
 
-export async function signSession(payload, secret) {
+export async function signSession(payload, secret, ttlSeconds = 7 * 24 * 60 * 60) {
   const enc = new TextEncoder();
-  const payloadBytes = enc.encode(JSON.stringify(payload));
+  const withExp = {
+    ...payload,
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds,
+  };
+  const payloadBytes = enc.encode(JSON.stringify(withExp));
   const payloadB64 = b64urlEncode(payloadBytes);
 
   const key = await importKey(secret);
@@ -55,6 +59,11 @@ export async function verifySession(token, secret) {
     const payloadStr = new TextDecoder().decode(b64urlDecode(payloadB64));
     const payload = JSON.parse(payloadStr);
     if (!payload || typeof payload !== 'object') return null;
+
+    // Caducidad
+    if (typeof payload.exp !== 'number') return null;
+    if (payload.exp < Math.floor(Date.now() / 1000)) return null;
+
     return payload;
   } catch {
     return null;

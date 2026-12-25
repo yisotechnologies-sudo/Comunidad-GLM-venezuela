@@ -15,9 +15,9 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
   }
 
   const formData = await request.formData();
-  const projectId = formData.get("project_id");
+  const projectId = Number(formData.get("project_id"));
 
-  if (!projectId) {
+  if (!projectId || Number.isNaN(projectId)) {
     if (wantsJson) {
       return new Response(JSON.stringify({ success: false, error: "missing_project_id" }), {
         status: 400,
@@ -28,27 +28,49 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
   }
 
   try {
-    const existing = await queryDatabase(
-      "SELECT id FROM project_votes WHERE project_id = ? AND user_id = ?",
-      [projectId, session.id]
+    const projectRows = await queryDatabase(
+      "SELECT user_id, status FROM projects WHERE id = ?",
+      [projectId]
     );
+    const project = projectRows?.[0];
 
-    let voted = false;
-    if (existing && existing.length > 0) {
-      await queryDatabase("DELETE FROM project_votes WHERE project_id = ? AND user_id = ?", [projectId, session.id]);
-      await queryDatabase("UPDATE projects SET stars = stars - 1 WHERE id = ?", [projectId]);
-      voted = false;
-    } else {
+    if (!project) {
+      if (wantsJson) return jsonErr(404, "project_not_found");
+      return redirect("/proyectos");
+    }
+    if (project.status !== "approved") {
+      if (wantsJson) return jsonErr(400, "project_not_approved");
+      return redirect("/proyectos");
+    }
+    if (project.user_id === session.id) {
+      if (wantsJson) return jsonErr(403, "cannot_vote_own");
+      return redirect(`/proyectos/${projectId}`);
+    }
+
+    // Toggle robusto: intenta INSERT; si el UNIQUE constraint salta, entonces ya existía → DELETE
+    let voted;
+    try {
       await queryDatabase(
         "INSERT INTO project_votes (project_id, user_id, created_at) VALUES (?, ?, ?)",
         [projectId, session.id, new Date().toISOString()]
       );
-      await queryDatabase("UPDATE projects SET stars = stars + 1 WHERE id = ?", [projectId]);
       voted = true;
+    } catch (e) {
+      await queryDatabase(
+        "DELETE FROM project_votes WHERE project_id = ? AND user_id = ?",
+        [projectId, session.id]
+      );
+      voted = false;
     }
 
-    const rows = await queryDatabase("SELECT stars FROM projects WHERE id = ?", [projectId]);
-    const stars = rows[0]?.stars || 0;
+    // Recalcular stars desde la verdad (idempotente ante concurrencia)
+    await queryDatabase(
+      "UPDATE projects SET stars = (SELECT COUNT(*) FROM project_votes WHERE project_id = ?) WHERE id = ?",
+      [projectId, projectId]
+    );
+
+    const starsRows = await queryDatabase("SELECT stars FROM projects WHERE id = ?", [projectId]);
+    const stars = starsRows?.[0]?.stars ?? 0;
 
     if (wantsJson) {
       return new Response(JSON.stringify({ success: true, voted, stars }), {
@@ -58,12 +80,14 @@ export const POST = async ({ request, cookies, redirect, locals }) => {
     return redirect(`/proyectos/${projectId}`);
   } catch (error) {
     console.error("Error votando:", error);
-    if (wantsJson) {
-      return new Response(JSON.stringify({ success: false, error: "internal" }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" }
-      });
-    }
+    if (wantsJson) return jsonErr(500, "internal");
     return redirect(`/proyectos/${projectId}`);
   }
 };
+
+function jsonErr(status, error) {
+  return new Response(JSON.stringify({ success: false, error }), {
+    status,
+    headers: { "Content-Type": "application/json" }
+  });
+}
