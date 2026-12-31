@@ -1,0 +1,8 @@
+Django>=5.0,<6.0
+django-environ
+mysqlclient
+django-vite
+inertia-django
+pytest
+pytest-django
+ruff
