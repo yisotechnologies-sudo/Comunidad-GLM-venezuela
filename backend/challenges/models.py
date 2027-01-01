@@ -1,5 +1,6 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
+
 # Create your models here.
 
 class Challenge(models.Model):
@@ -27,7 +28,7 @@ class Challenge(models.Model):
                 name="challenge_status_valid",
             ),
         ]
-    
+
     def __str__(self):
         return self.title
 
@@ -62,7 +63,7 @@ class ChallengeSubmission(models.Model):
                 name="uniq_challenge_submission",
             ),
         ]
-    
+
     def __str__(self):
         return f"Submission by {self.user} for {self.challenge}"
 

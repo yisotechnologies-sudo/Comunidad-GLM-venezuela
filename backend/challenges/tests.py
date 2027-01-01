@@ -1,7 +1,6 @@
-from django.test import TestCase
 import pytest
-from django.db import IntegrityError
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 
 from challenges.models import Challenge, ChallengeSubmission, ChallengeVote
 from projects.models import Project
