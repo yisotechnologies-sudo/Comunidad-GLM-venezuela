@@ -1,4 +1,4 @@
-from django.db import connection, OperationalError
+from django.db import OperationalError, connection
 from django.http import JsonResponse
 from inertia import render as inertia_render
 

@@ -1,8 +1,8 @@
 import pytest
-from django.db import IntegrityError
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 
-from projects.models import Project, ModerationEvent
+from projects.models import ModerationEvent, Project
 
 User = get_user_model()
 

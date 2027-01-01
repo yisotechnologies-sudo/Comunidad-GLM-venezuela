@@ -1,8 +1,7 @@
-from django.test import TestCase
 import pytest
 from django.db import IntegrityError
-# Create your tests here.
 
+# Create your tests here.
 from accounts.models import User
 
 

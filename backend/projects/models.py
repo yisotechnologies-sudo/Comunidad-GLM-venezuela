@@ -1,5 +1,5 @@
-from django.db import models
 from django.conf import settings
+from django.db import models
 
 
 class Project(models.Model):
@@ -62,7 +62,7 @@ class ModerationEvent(models.Model):
         ("approve", "Aprobar"),
         ("reject", "Rechazar"),
         ("revert", "Revertir"),
-    ] 
+    ]
     project = models.ForeignKey(
         Project,
         on_delete=models.CASCADE,
@@ -84,7 +84,7 @@ class ModerationEvent(models.Model):
             models.Index(fields=["project", "-created_at"]),
             models.Index(fields=["actor", "-created_at"]),
         ]
-    
+
     def __str__(self):
         return f"{self.action} by {self.actor} on {self.project}"
 
@@ -109,7 +109,7 @@ class ProjectVote(models.Model):
                 fields=["project", "user"],
                 name="uniq_project_vote_user",
             ),
-        ]           
-    
+        ]
+
     def __str__(self):
         return f"Vote by {self.user} on {self.project}"
