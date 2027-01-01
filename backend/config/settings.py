@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "inertia",
     "core",
     "accounts",
+    "projects",
 ]
 
 MIDDLEWARE = [

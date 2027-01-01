@@ -20,7 +20,7 @@ db.sqlite3
 .env.local
 .env.production
 .env.development
-!.env.example
+.env.example
 
 # IDE
 .vscode/
