@@ -17,12 +17,10 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: rootpass
           MYSQL_DATABASE: comunidad_ia
-          MYSQL_USER: comunidad
-          MYSQL_PASSWORD: comunidadpass
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h localhost -u comunidad -pcomunidadpass"
+          --health-cmd="mysqladmin ping -h localhost -u root -prootpass"
           --health-interval=5s
           --health-timeout=3s
           --health-retries=30
@@ -34,8 +32,8 @@ jobs:
       DATABASE_HOST: 127.0.0.1
       DATABASE_PORT: "3306"
       DATABASE_NAME: comunidad_ia
-      DATABASE_USER: comunidad
-      DATABASE_PASSWORD: comunidadpass
+      DATABASE_USER: root
+      DATABASE_PASSWORD: rootpass
 
     steps:
       - uses: actions/checkout@v4
